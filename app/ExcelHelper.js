@@ -6,7 +6,7 @@ export function exportHistoriesToExcel(histories) {
   const rows = histories.map(h => ({
     '발생일자': h.event_date || '', '현장명': h.site_name || '', '제품 모델': h.model || '',
     '현장주소': h.address || '', '출장목적': h.category || '', '출장자': (h.attendees || []).join(', '),
-    '인원수': h.headcount || 0, '교체부품(비고)': h.replaced_parts || '', '상세 조치내역': h.action_detail || ''
+    '인원수': h.headcount || 0, '교체부품': h.replaced_parts || '', '상세 조치내역': h.action_detail || ''
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
@@ -21,6 +21,16 @@ function findCol(row, keywords) {
     if (found && row[found] !== undefined && row[found] !== '') return String(row[found]).trim();
   }
   return '';
+}
+
+// '소모자재 :' 또는 '소모자재:' 앞부분을 깔끔하게 잘라내는 함수
+function cleanPartsText(rawText) {
+  if (!rawText) return '';
+  if (rawText.includes('소모자재')) {
+    const parts = rawText.split(/소모자재\s*[:：-]?\s*/);
+    return (parts[parts.length - 1] || '').trim();
+  }
+  return rawText.trim();
 }
 
 export function importExcelFile(file, onDone) {
@@ -63,9 +73,11 @@ export function importExcelFile(file, onDone) {
               if (!/^\d{4}-\d{2}-\d{2}$/.test(dVal)) dVal = new Date().toISOString().split('T')[0];
             }
             const attArr = findCol(r, ['출장자', '담당자', '작업자']).split(/[,/·\s]+/).map(x => x.trim()).filter(Boolean);
+            const rawParts = findCol(r, ['비고', '교체', '부품']);
+
             list.push({
               event_date: dVal, site_name: sName, model, address, attendees: attArr, headcount: attArr.length,
-              category: catText, replaced_parts: findCol(r, ['비고', '교체', '부품']), action_detail: actionText
+              category: catText, replaced_parts: cleanPartsText(rawParts), action_detail: actionText
             });
           }
         });
@@ -74,7 +86,7 @@ export function importExcelFile(file, onDone) {
       if (siteMap.size === 0) return alert('엑셀에서 현장 데이터를 찾지 못했습니다.');
       await supabase.from('sites').upsert(Array.from(siteMap.values()), { onConflict: 'site_name' });
       if (list.length > 0) await supabase.from('histories').insert(list);
-      alert('완료! 현장 ' + siteMap.size + '곳, 이력 ' + list.length + '건이 등록되었습니다.');
+      alert('완료! 현장 ' + siteMap.size + '곳, 이력 ' + list.length + '건이 깔끔하게 등록되었습니다.');
       onDone();
     } catch (err) {
       alert('엑셀 오류: ' + err.message);
@@ -83,7 +95,6 @@ export function importExcelFile(file, onDone) {
   reader.readAsBinaryString(file);
 }
 
-// 병합된 셀이 있는 주소 엑셀을 읽어 기존 현장과 자동 매칭·업데이트하는 함수
 export function importAddressExcel(file, existingSites, onDone) {
   const reader = new FileReader();
   reader.onload = async (evt) => {
@@ -95,14 +106,12 @@ export function importAddressExcel(file, existingSites, onDone) {
 
       for (const row of rows) {
         if (!Array.isArray(row)) continue;
-        // 한 줄에서 비어있지 않은 텍스트 칸들을 순서대로 추출 (병합된 빈 셀 자동 무시)
         const cells = row.map(c => String(c || '').trim()).filter(Boolean);
         if (cells.length < 2) continue;
         const placeName = cells[0];
         const addrText = cells.slice(1).join(' ');
         if (placeName.includes('설치') || addrText.length < 4) continue;
 
-        // 괄호나 특수문자를 뺀 핵심 키워드로 기존 현장명과 유사 매칭 (예: "경주풍력" -> "경주_경주풍력_2M")
         const cleanPlace = placeName.replace(/[()_\-\s]/g, '').toLowerCase();
         const keywords = placeName.split(/[()_\-\s]+/).filter(w => w.length >= 2);
 
@@ -118,7 +127,7 @@ export function importAddressExcel(file, existingSites, onDone) {
           updatedCount++;
         }
       }
-      alert('주소 업데이트 완료! 총 ' + updatedCount + '개 현장의 주소가 자동 매칭되어 반영되었습니다.');
+      alert('주소 업데이트 완료! 총 ' + updatedCount + '개 현장의 주소가 반영되었습니다.');
       onDone();
     } catch (err) {
       alert('주소 엑셀 처리 오류: ' + err.message);
