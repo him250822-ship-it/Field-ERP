@@ -16,7 +16,7 @@ export default function HistoriesTab({ mode, histories, onUploaded }) {
         React.createElement('p', { className: 'text-xs text-slate-500' }, '모든 시트(탭)의 현장과 이력을 자동으로 찾아 한 번에 등록합니다.'),
         React.createElement('label', { className: 'inline-block bg-blue-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold cursor-pointer' },
           '엑셀 파일 선택하기',
-          React.createElement('input', { type: 'file', accept: '.xlsx,.xls,.csv', onChange: e => e.target.files[0] && importExcelFile(e.target.files[0], onUploaded), className: 'hidden' })
+          React.createElement('input', { type: 'file', onChange: e => { if (e.target.files[0]) { importExcelFile(e.target.files[0], onUploaded); e.target.value = ''; } }, className: 'hidden' })
         )
       ),
       React.createElement('div', { className: 'bg-white p-6 rounded-xl border text-center space-y-3' },
