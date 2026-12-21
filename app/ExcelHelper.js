@@ -1,39 +1,27 @@
 import * as XLSX from 'xlsx';
 import { supabase } from './supabase';
+import { parseSmartDate } from './DateHelper';
 
-// 핵심 5가지 항목(날짜, 현장명, 인원, 소모자재, 이력내용)만 엑셀로 다운로드
 export function exportHistoriesToExcel(histories, startDate, endDate) {
   if (!histories || histories.length === 0) return alert('내보낼 이력이 없습니다.');
-
   const filtered = histories.filter(h => {
     const d = h.event_date || '';
     if (startDate && d < startDate) return false;
     if (endDate && d > endDate) return false;
     return true;
   });
-
   if (filtered.length === 0) return alert('선택한 기간에 해당하는 이력이 없습니다.');
-
-  const rows = filtered.map(h => {
-    const names = (h.attendees || []).join(', ');
-    const countText = h.headcount ? '(' + h.headcount + '명)' : '';
-    return {
-      '날짜': h.event_date || '',
-      '현장명': h.site_name || '',
-      '인원': names ? names + ' ' + countText : '',
-      '소모자재': h.replaced_parts || '',
-      '이력내용': h.action_detail || ''
-    };
-  });
-
+  const rows = filtered.map(h => ({
+    '날짜': h.event_date || '', '현장명': h.site_name || '',
+    '인원': (h.attendees || []).join(', ') + (h.headcount ? ' (' + h.headcount + '명)' : ''),
+    '소모자재': h.replaced_parts || '', '이력내용': h.action_detail || ''
+  }));
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '출장및고장이력');
-
   const label = (startDate || endDate) ? (startDate || '처음') + '_' + (endDate || '현재') : new Date().toISOString().split('T')[0];
   XLSX.writeFile(wb, '현장_출장및고장이력_' + label + '.xlsx');
 }
-
 
 function findCol(row, keywords) {
   const keys = Object.keys(row);
@@ -46,11 +34,7 @@ function findCol(row, keywords) {
 
 function cleanParts(text) {
   if (!text) return '';
-  if (text.includes('소모자재')) {
-    const arr = text.split(/소모자재\s*[:：-]?\s*/);
-    return (arr[arr.length - 1] || '').trim();
-  }
-  return text.trim();
+  return text.includes('소모자재') ? (text.split(/소모자재\s*[:：-]?\s*/).pop() || '').trim() : text.trim();
 }
 
 function splitEmailAndAddress(text) {
@@ -66,8 +50,7 @@ export async function cleanExistingAddresses(sites, onDone) {
   for (const s of sites) {
     if (s.address && s.address.includes('@')) {
       const { email, cleanAddress } = splitEmailAndAddress(s.address);
-      const mergedNote = [s.note, email].filter(Boolean).join(' / ');
-      await supabase.from('sites').update({ address: cleanAddress, note: mergedNote }).eq('site_name', s.site_name);
+      await supabase.from('sites').update({ address: cleanAddress, note: [s.note, email].filter(Boolean).join(' / ') }).eq('site_name', s.site_name);
       await supabase.from('histories').update({ address: cleanAddress }).eq('site_name', s.site_name);
       fixed++;
     }
@@ -88,6 +71,9 @@ export function importExcelFile(file, onDone) {
         const raw = XLSX.utils.sheet_to_json(ws, { header: 1 });
         const hIdx = raw.findIndex(r => Array.isArray(r) && r.some(c => String(c).includes('현장') || String(c).includes('사이트')));
         if (hIdx === -1) return;
+        const yrMatch = sheetName.match(/20\d{2}/);
+        const dateState = { year: yrMatch ? Number(yrMatch[0]) : 2025, lastMonth: 0 };
+
         XLSX.utils.sheet_to_json(ws, { range: hIdx }).forEach(r => {
           const sName = findCol(r, ['현장명', '현장', '사이트']);
           if (!sName || sName === '현장명' || sName === '현장') return;
@@ -101,17 +87,11 @@ export function importExcelFile(file, onDone) {
           const actionText = findCol(r, ['조치내역', '조치내용', '조치', '내용']);
           const catText = findCol(r, ['출장목적', '목적', '카테고리', '증상', '고장']);
           if (rawDate || actionText || catText) {
-            let dVal = rawDate || new Date().toISOString().split('T')[0];
-            if (!isNaN(Number(dVal)) && Number(dVal) > 20000) dVal = new Date((Number(dVal) - 25569) * 86400 * 1000).toISOString().split('T')[0];
-            else {
-              dVal = dVal.replace(/[.\/]/g, '-').split(' ')[0];
-              if (/^\d{2}-\d{2}-\d{2}$/.test(dVal)) dVal = '20' + dVal;
-              if (!/^\d{4}-\d{2}-\d{2}$/.test(dVal)) dVal = new Date().toISOString().split('T')[0];
-            }
             const attArr = findCol(r, ['출장자', '담당자', '작업자']).split(/[,/·\s]+/).map(x => x.trim()).filter(Boolean);
             list.push({
-              event_date: dVal, site_name: sName, model, address: cleanAddress, attendees: attArr, headcount: attArr.length,
-              category: catText, replaced_parts: cleanParts(findCol(r, ['비고', '교체', '부품'])), action_detail: actionText
+              event_date: parseSmartDate(rawDate, dateState), site_name: sName, model, address: cleanAddress,
+              attendees: attArr, headcount: attArr.length, category: catText,
+              replaced_parts: cleanParts(findCol(r, ['비고', '교체', '부품'])), action_detail: actionText
             });
           }
         });
@@ -157,7 +137,7 @@ export function importAddressExcel(file, existingSites, onDone) {
           updated++;
         }
       }
-      alert('완료! 총 ' + updated + '개 현장의 주소와 이메일이 분리·반영되었습니다.');
+      alert('완료! 총 ' + updated + '개 현장의 주소와 이메일이 반영되었습니다.');
       onDone();
     } catch (err) { alert('오류: ' + err.message); }
   };
