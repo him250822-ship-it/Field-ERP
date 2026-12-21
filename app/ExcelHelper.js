@@ -2,34 +2,23 @@ import * as XLSX from 'xlsx';
 import { supabase } from './supabase';
 
 export function exportHistoriesToExcel(histories) {
-  if (!histories || histories.length === 0) {
-    return alert('내보낼 이력 데이터가 없습니다.');
-  }
+  if (!histories || histories.length === 0) return alert('내보낼 이력 데이터가 없습니다.');
   const rows = histories.map(h => ({
-    '발생일자': h.event_date || '',
-    '현장명': h.site_name || '',
-    '제품 모델': h.model || '',
-    '현장주소': h.address || '',
-    '출장목적': h.category || '',
-    '출장자': (h.attendees || []).join(', '),
-    '인원수': h.headcount || 0,
-    '교체부품(비고)': h.replaced_parts || '',
-    '상세 조치내역': h.action_detail || ''
+    '발생일자': h.event_date || '', '현장명': h.site_name || '', '제품 모델': h.model || '',
+    '현장주소': h.address || '', '출장목적': h.category || '', '출장자': (h.attendees || []).join(', '),
+    '인원수': h.headcount || 0, '교체부품(비고)': h.replaced_parts || '', '상세 조치내역': h.action_detail || ''
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '출장및고장이력');
-  const today = new Date().toISOString().split('T')[0];
-  XLSX.writeFile(wb, '현장_출장및고장이력_' + today + '.xlsx');
+  XLSX.writeFile(wb, '현장_출장및고장이력_' + new Date().toISOString().split('T')[0] + '.xlsx');
 }
 
 function findCol(row, keywords) {
   const keys = Object.keys(row);
   for (const kw of keywords) {
     const found = keys.find(k => k.replace(/\s+/g, '').includes(kw));
-    if (found && row[found] !== undefined && row[found] !== '') {
-      return String(row[found]).trim();
-    }
+    if (found && row[found] !== undefined && row[found] !== '') return String(row[found]).trim();
   }
   return '';
 }
@@ -89,6 +78,50 @@ export function importExcelFile(file, onDone) {
       onDone();
     } catch (err) {
       alert('엑셀 오류: ' + err.message);
+    }
+  };
+  reader.readAsBinaryString(file);
+}
+
+// 병합된 셀이 있는 주소 엑셀을 읽어 기존 현장과 자동 매칭·업데이트하는 함수
+export function importAddressExcel(file, existingSites, onDone) {
+  const reader = new FileReader();
+  reader.onload = async (evt) => {
+    try {
+      const wb = XLSX.read(evt.target.result, { type: 'binary' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1 });
+      let updatedCount = 0;
+
+      for (const row of rows) {
+        if (!Array.isArray(row)) continue;
+        // 한 줄에서 비어있지 않은 텍스트 칸들을 순서대로 추출 (병합된 빈 셀 자동 무시)
+        const cells = row.map(c => String(c || '').trim()).filter(Boolean);
+        if (cells.length < 2) continue;
+        const placeName = cells[0];
+        const addrText = cells.slice(1).join(' ');
+        if (placeName.includes('설치') || addrText.length < 4) continue;
+
+        // 괄호나 특수문자를 뺀 핵심 키워드로 기존 현장명과 유사 매칭 (예: "경주풍력" -> "경주_경주풍력_2M")
+        const cleanPlace = placeName.replace(/[()_\-\s]/g, '').toLowerCase();
+        const keywords = placeName.split(/[()_\-\s]+/).filter(w => w.length >= 2);
+
+        const matchedSites = existingSites.filter(s => {
+          const cleanSite = s.site_name.replace(/[()_\-\s]/g, '').toLowerCase();
+          if (cleanSite.includes(cleanPlace) || cleanPlace.includes(cleanSite)) return true;
+          return keywords.length > 0 && keywords.every(kw => s.site_name.toLowerCase().includes(kw.toLowerCase()));
+        });
+
+        for (const site of matchedSites) {
+          await supabase.from('sites').update({ address: addrText }).eq('site_name', site.site_name);
+          await supabase.from('histories').update({ address: addrText }).eq('site_name', site.site_name);
+          updatedCount++;
+        }
+      }
+      alert('주소 업데이트 완료! 총 ' + updatedCount + '개 현장의 주소가 자동 매칭되어 반영되었습니다.');
+      onDone();
+    } catch (err) {
+      alert('주소 엑셀 처리 오류: ' + err.message);
     }
   };
   reader.readAsBinaryString(file);
