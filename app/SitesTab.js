@@ -1,6 +1,7 @@
 'use client';
 import React, { useState } from 'react';
 import { supabase } from './supabase';
+import { importAddressExcel } from './ExcelHelper';
 
 export default function SitesTab({ sites, histories, onRefresh }) {
   const [search, setSearch] = useState('');
@@ -29,19 +30,32 @@ export default function SitesTab({ sites, histories, onRefresh }) {
     } else alert('오류: ' + error.message);
   }
 
+  async function deleteSite(e, siteName) {
+    if (e) e.stopPropagation();
+    if (!confirm('[' + siteName + '] 현장을 목록에서 삭제하시겠습니까?')) return;
+    const { error } = await supabase.from('sites').delete().eq('site_name', siteName);
+    if (!error) {
+      if (selectedSiteName === siteName) setSelectedSiteName(null);
+      onRefresh();
+    } else alert('삭제 오류: ' + error.message);
+  }
+
   const selectedSite = sites.find(s => s.site_name === selectedSiteName);
 
   if (selectedSite) {
     const siteHistories = histories.filter(h => h.site_name === selectedSite.site_name);
     return React.createElement('div', { className: 'bg-white p-5 rounded-xl border shadow-sm space-y-4' },
-      React.createElement('button', { type: 'button', onClick: () => setSelectedSiteName(null), className: 'text-sm text-blue-600 font-bold py-1' }, '← 현장 목록으로 돌아가기'),
+      React.createElement('div', { className: 'flex justify-between items-center' },
+        React.createElement('button', { type: 'button', onClick: () => setSelectedSiteName(null), className: 'text-sm text-blue-600 font-bold py-1' }, '← 현장 목록으로 돌아가기'),
+        React.createElement('button', { type: 'button', onClick: e => deleteSite(e, selectedSite.site_name), className: 'text-xs bg-red-50 text-red-600 px-3 py-1.5 rounded-lg font-bold' }, '현장 삭제')
+      ),
       React.createElement('div', { className: 'border-b pb-4 space-y-1.5' },
         React.createElement('div', { className: 'flex justify-between items-center' },
           React.createElement('h2', { className: 'text-lg font-bold text-slate-900' }, selectedSite.site_name),
           React.createElement('span', { className: 'text-xs px-2.5 py-1 rounded font-bold bg-blue-100 text-blue-800' }, selectedSite.service_type)
         ),
         React.createElement('p', { className: 'text-xs text-slate-600' }, '제품 모델: ' + (selectedSite.model || '미등록') + ' | 교체상황: ' + (selectedSite.replacement_status || '정상가동')),
-        React.createElement('p', { className: 'text-xs text-slate-600' }, '지역/주소: ' + (selectedSite.region || '') + ' ' + (selectedSite.address || '주소 미등록'))
+        React.createElement('p', { className: 'text-xs text-slate-600' }, '주소: ' + (selectedSite.address || '주소 미등록'))
       ),
       React.createElement('h3', { className: 'font-bold text-sm text-slate-800' }, '이 현장의 누적 고장/출장 이력 (' + siteHistories.length + '건)'),
       siteHistories.length === 0
@@ -60,12 +74,16 @@ export default function SitesTab({ sites, histories, onRefresh }) {
   }
 
   return React.createElement('div', { className: 'space-y-3' },
-    React.createElement('div', { className: 'flex gap-2' },
-      React.createElement('input', { type: 'text', value: search, onChange: e => setSearch(e.target.value), placeholder: '현장명 또는 지역 검색...', className: 'flex-1 border rounded-lg px-3 py-2 text-sm bg-white' }),
-      React.createElement('select', { value: serviceFilter, onChange: e => setServiceFilter(e.target.value), className: 'border rounded-lg px-2 text-sm bg-white' },
+    React.createElement('div', { className: 'flex flex-wrap gap-2' },
+      React.createElement('input', { type: 'text', value: search, onChange: e => setSearch(e.target.value), placeholder: '현장명 또는 지역 검색...', className: 'flex-1 min-w-[140px] border rounded-lg px-3 py-2 text-sm bg-white' }),
+      React.createElement('select', { value: serviceFilter, onChange: e => setServiceFilter(e.target.value), className: 'border rounded-lg px-2 py-2 text-sm bg-white' },
         React.createElement('option', { value: '전체' }, '전체'),
         React.createElement('option', { value: '무상' }, '무상'),
         React.createElement('option', { value: '유상' }, '유상')
+      ),
+      React.createElement('label', { className: 'bg-emerald-600 text-white px-3 py-2 rounded-lg text-xs font-bold cursor-pointer flex items-center whitespace-nowrap' },
+        '주소엑셀 반영',
+        React.createElement('input', { type: 'file', accept: '.xlsx,.xls,.csv', onChange: e => e.target.files[0] && importAddressExcel(e.target.files[0], sites, onRefresh), className: 'hidden' })
       ),
       React.createElement('button', { type: 'button', onClick: () => setShowModal(true), className: 'bg-blue-600 text-white px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap' }, '+ 신규현장')
     ),
@@ -75,14 +93,17 @@ export default function SitesTab({ sites, histories, onRefresh }) {
         return React.createElement('div', {
           key: s.id || idx,
           onClick: () => setSelectedSiteName(s.site_name),
-          className: 'bg-white p-4 rounded-xl border shadow-sm hover:border-blue-500 cursor-pointer space-y-1.5 active:bg-blue-50'
+          className: 'bg-white p-4 rounded-xl border shadow-sm hover:border-blue-500 cursor-pointer space-y-1.5'
         },
-          React.createElement('div', { className: 'flex justify-between items-center' },
-            React.createElement('span', { className: 'font-bold text-sm text-slate-900' }, s.site_name),
-            React.createElement('span', { className: 'text-xs px-2 py-0.5 rounded font-semibold bg-slate-100 text-slate-800' }, s.service_type)
+          React.createElement('div', { className: 'flex justify-between items-center gap-2' },
+            React.createElement('span', { className: 'font-bold text-sm text-slate-900 truncate' }, s.site_name),
+            React.createElement('div', { className: 'flex items-center gap-1.5 shrink-0' },
+              React.createElement('span', { className: 'text-xs px-2 py-0.5 rounded font-semibold bg-slate-100 text-slate-800' }, s.service_type),
+              React.createElement('button', { type: 'button', onClick: e => deleteSite(e, s.site_name), className: 'text-xs px-2 py-0.5 rounded bg-red-50 text-red-600 font-bold hover:bg-red-100' }, '삭제')
+            )
           ),
           React.createElement('p', { className: 'text-xs text-slate-500' }, '모델: ' + (s.model || '-') + ' · 누적 이력 ' + count + '건'),
-          React.createElement('p', { className: 'text-xs text-blue-600 font-medium' }, '터치하여 상세 이력 보기 →')
+          React.createElement('p', { className: 'text-xs text-slate-400 truncate' }, s.address || '주소 미등록')
         );
       })
     ),
