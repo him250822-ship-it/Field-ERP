@@ -3,12 +3,14 @@ import React, { useState } from 'react';
 import { supabase } from './supabase';
 import { importAddressExcel, cleanExistingAddresses } from './ExcelHelper';
 import { SiteDetailView, NewSiteModal } from './SiteModals';
+import SiteMergeModal from './SiteMergeModal';
 
 export default function SitesTab({ sites, histories, onRefresh }) {
   const [search, setSearch] = useState('');
   const [serviceFilter, setServiceFilter] = useState('전체');
   const [selectedName, setSelectedName] = useState(null);
   const [showModal, setShowModal] = useState(false);
+  const [showMerge, setShowMerge] = useState(false);
 
   const filtered = sites.filter(s => {
     const mSearch = s.site_name.toLowerCase().includes(search.toLowerCase()) || (s.address || '').includes(search);
@@ -31,13 +33,14 @@ export default function SitesTab({ sites, histories, onRefresh }) {
   }
 
   return React.createElement('div', { className: 'space-y-3' },
-    React.createElement('div', { className: 'flex flex-wrap gap-2' },
-      React.createElement('input', { type: 'text', value: search, onChange: e => setSearch(e.target.value), placeholder: '현장명 또는 주소 검색...', className: 'flex-1 min-w-[130px] border rounded-lg px-3 py-2 text-sm bg-white' }),
+    React.createElement('div', { className: 'flex flex-wrap gap-1.5' },
+      React.createElement('input', { type: 'text', value: search, onChange: e => setSearch(e.target.value), placeholder: '현장명 또는 주소 검색...', className: 'flex-1 min-w-[120px] border rounded-lg px-3 py-2 text-sm bg-white' }),
       React.createElement('select', { value: serviceFilter, onChange: e => setServiceFilter(e.target.value), className: 'border rounded-lg px-2 py-2 text-sm bg-white' },
         React.createElement('option', { value: '전체' }, '전체'),
         React.createElement('option', { value: '무상' }, '무상'),
         React.createElement('option', { value: '유상' }, '유상')
       ),
+      React.createElement('button', { type: 'button', onClick: () => setShowMerge(true), className: 'bg-indigo-600 text-white px-2.5 py-2 rounded-lg text-xs font-bold' }, '현장통합'),
       React.createElement('button', { type: 'button', onClick: () => cleanExistingAddresses(sites, onRefresh), className: 'bg-amber-600 text-white px-2.5 py-2 rounded-lg text-xs font-bold' }, '주소/메일 분리'),
       React.createElement('label', { className: 'bg-emerald-600 text-white px-2.5 py-2 rounded-lg text-xs font-bold cursor-pointer flex items-center' },
         '주소엑셀',
@@ -62,6 +65,7 @@ export default function SitesTab({ sites, histories, onRefresh }) {
         );
       })
     ),
-    showModal && React.createElement(NewSiteModal, { onClose: () => setShowModal(false), onSaved: onRefresh })
+    showModal && React.createElement(NewSiteModal, { onClose: () => setShowModal(false), onSaved: onRefresh }),
+    showMerge && React.createElement(SiteMergeModal, { sites, onClose: () => setShowMerge(false), onMerged: onRefresh })
   );
 }
