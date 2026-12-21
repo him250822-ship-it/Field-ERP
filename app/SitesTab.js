@@ -44,7 +44,7 @@ export default function SitesTab({ sites, histories, onRefresh }) {
       React.createElement('button', { type: 'button', onClick: () => cleanExistingAddresses(sites, onRefresh), className: 'bg-amber-600 text-white px-2.5 py-2 rounded-lg text-xs font-bold' }, '주소/메일 분리'),
       React.createElement('label', { className: 'bg-emerald-600 text-white px-2.5 py-2 rounded-lg text-xs font-bold cursor-pointer flex items-center' },
         '주소엑셀',
-        React.createElement('input', { type: 'file', accept: '.xlsx,.xls,.csv', onChange: e => e.target.files[0] && importAddressExcel(e.target.files[0], sites, onRefresh), className: 'hidden' })
+        React.createElement('input', { type: 'file', onChange: e => { if (e.target.files[0]) { importAddressExcel(e.target.files[0], sites, onRefresh); e.target.value = ''; } }, className: 'hidden' })
       ),
       React.createElement('button', { type: 'button', onClick: () => setShowModal(true), className: 'bg-blue-600 text-white px-2.5 py-2 rounded-lg text-xs font-bold' }, '+ 신규')
     ),
