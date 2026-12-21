@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx';
 import { supabase } from './supabase';
 
-// 시작일(startDate)과 종료일(endDate)이 있으면 해당 기간만 필터링해 엑셀로 다운로드
+// 핵심 5가지 항목(날짜, 현장명, 인원, 소모자재, 이력내용)만 엑셀로 다운로드
 export function exportHistoriesToExcel(histories, startDate, endDate) {
   if (!histories || histories.length === 0) return alert('내보낼 이력이 없습니다.');
 
@@ -14,11 +14,17 @@ export function exportHistoriesToExcel(histories, startDate, endDate) {
 
   if (filtered.length === 0) return alert('선택한 기간에 해당하는 이력이 없습니다.');
 
-  const rows = filtered.map(h => ({
-    '발생일자': h.event_date || '', '현장명': h.site_name || '', '제품 모델': h.model || '',
-    '현장주소': h.address || '', '출장목적': h.category || '', '출장자': (h.attendees || []).join(', '),
-    '인원수': h.headcount || 0, '교체부품': h.replaced_parts || '', '상세 조치내역': h.action_detail || ''
-  }));
+  const rows = filtered.map(h => {
+    const names = (h.attendees || []).join(', ');
+    const countText = h.headcount ? '(' + h.headcount + '명)' : '';
+    return {
+      '날짜': h.event_date || '',
+      '현장명': h.site_name || '',
+      '인원': names ? names + ' ' + countText : '',
+      '소모자재': h.replaced_parts || '',
+      '이력내용': h.action_detail || ''
+    };
+  });
 
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
@@ -27,6 +33,7 @@ export function exportHistoriesToExcel(histories, startDate, endDate) {
   const label = (startDate || endDate) ? (startDate || '처음') + '_' + (endDate || '현재') : new Date().toISOString().split('T')[0];
   XLSX.writeFile(wb, '현장_출장및고장이력_' + label + '.xlsx');
 }
+
 
 function findCol(row, keywords) {
   const keys = Object.keys(row);
