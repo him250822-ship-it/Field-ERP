@@ -63,9 +63,11 @@ export function importExcelFile(file, onDone) {
   const reader = new FileReader();
   reader.onload = async (evt) => {
     try {
-      const wb = XLSX.read(evt.target.result, { type: 'binary' });
+      const data = new Uint8Array(evt.target.result);
+      const wb = XLSX.read(data, { type: 'array' });
       const siteMap = new Map();
       const list = [];
+
       wb.SheetNames.forEach(sheetName => {
         const ws = wb.Sheets[sheetName];
         const raw = XLSX.utils.sheet_to_json(ws, { header: 1 });
@@ -103,8 +105,9 @@ export function importExcelFile(file, onDone) {
       onDone();
     } catch (err) { alert('오류: ' + err.message); }
   };
-  reader.readAsBinaryString(file);
+  reader.readAsArrayBuffer(file);
 }
+
 
 export function importAddressExcel(file, existingSites, onDone) {
   const reader = new FileReader();
