@@ -1,19 +1,13 @@
 'use client';
 import React, { useState } from 'react';
-import { supabase } from './supabase';
 import { exportHistoriesToExcel, importExcelFile } from './ExcelHelper';
+import HistoryDetailModal from './HistoryDetailModal';
 
 export default function HistoriesTab({ mode, histories, onUploaded }) {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-
-  async function handleDelete(id) {
-    if (!confirm('이 이력을 삭제하시겠습니까?')) return;
-    const { error } = await supabase.from('histories').delete().eq('id', id);
-    if (!error) { setSelected(null); onUploaded(); }
-  }
 
   if (mode === 'upload') {
     return React.createElement('div', { className: 'space-y-4' },
@@ -26,8 +20,8 @@ export default function HistoriesTab({ mode, histories, onUploaded }) {
         )
       ),
       React.createElement('div', { className: 'bg-white p-6 rounded-xl border text-center space-y-3' },
-        React.createElement('h2', { className: 'font-bold text-base text-emerald-700' }, '기간 지정 엑셀 파일 내려받기'),
-        React.createElement('p', { className: 'text-xs text-slate-500' }, '날짜를 선택하면 해당 기간만, 비워두면 전체 이력(' + histories.length + '건)을 내려받습니다.'),
+        React.createElement('h2', { className: 'font-bold text-base text-emerald-700' }, '핵심 항목 엑셀 내려받기'),
+        React.createElement('p', { className: 'text-xs text-slate-500' }, '날짜, 현장명, 인원, 소모자재, 이력내용 5가지 핵심 항목만 엑셀로 저장합니다.'),
         React.createElement('div', { className: 'flex items-center justify-center gap-2 max-w-sm mx-auto' },
           React.createElement('input', { type: 'date', value: startDate, onChange: e => setStartDate(e.target.value), className: 'border rounded-lg p-2 text-xs flex-1' }),
           React.createElement('span', { className: 'text-xs text-slate-400' }, '~'),
@@ -74,28 +68,8 @@ export default function HistoriesTab({ mode, histories, onUploaded }) {
         React.createElement('span', { className: 'text-xs text-slate-500' }, h.event_date)
       ),
       React.createElement('p', { className: 'text-xs text-slate-700 line-clamp-2 bg-slate-50 p-2 rounded-lg' }, h.action_detail || '상세 내용 없음'),
-      React.createElement('p', { className: 'text-xs text-blue-600 font-medium text-right' }, '눌러서 전체 내용 보기 →')
+      React.createElement('p', { className: 'text-xs text-blue-600 font-medium text-right' }, '눌러서 상세보기 / 수정 →')
     )),
-    selected && React.createElement('div', { className: 'fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50' },
-      React.createElement('div', { className: 'bg-white rounded-xl p-5 w-full max-w-lg max-h-[85vh] overflow-y-auto space-y-3' },
-        React.createElement('div', { className: 'flex justify-between items-start border-b pb-3' },
-          React.createElement('div', null,
-            React.createElement('h3', { className: 'font-bold text-base text-blue-700' }, selected.site_name),
-            React.createElement('p', { className: 'text-xs text-slate-500' }, selected.event_date + ' · 모델: ' + (selected.model || '-'))
-          ),
-          React.createElement('button', { type: 'button', onClick: () => setSelected(null), className: 'text-sm font-bold text-slate-500' }, '✕ 닫기')
-        ),
-        React.createElement('div', { className: 'text-xs space-y-1 bg-slate-50 p-3 rounded-lg' },
-          React.createElement('p', null, '• 서비스건: ' + (selected.category || '-')),
-          React.createElement('p', null, '• 출장자: ' + ((selected.attendees || []).join(', ') || '-')),
-          React.createElement('p', null, '• 교체부품: ' + (selected.replaced_parts || '-'))
-        ),
-        React.createElement('div', { className: 'text-xs text-slate-800 whitespace-pre-line bg-white border rounded-lg p-3 leading-relaxed' }, selected.action_detail || '내용 없음'),
-        React.createElement('div', { className: 'flex gap-2 pt-2' },
-          React.createElement('button', { type: 'button', onClick: () => handleDelete(selected.id), className: 'px-4 py-2 rounded-lg text-xs font-bold bg-red-50 text-red-600' }, '삭제'),
-          React.createElement('button', { type: 'button', onClick: () => setSelected(null), className: 'flex-1 bg-blue-600 text-white py-2 rounded-lg text-xs font-bold' }, '확인')
-        )
-      )
-    )
+    selected && React.createElement(HistoryDetailModal, { item: selected, onClose: () => setSelected(null), onSaved: onUploaded })
   );
 }
