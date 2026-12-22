@@ -7,27 +7,41 @@ export default function HistoryDetailModal({ item, options, onClose, onSaved, is
   const [isEditing, setIsEditing] = useState(false);
   const partItems = (options || []).filter(o => o.option_type === 'part');
 
-  // 기존 저장된 소모자재 텍스트에서 부품 리스트와 수동 입력 텍스트를 분리하는 함수
+  // '품명 (모델명) [신품] 2개' 형식에서 정확한 품명, 구분, 수량을 추출하는 함수
+  function extractPartTokens(rawText) {
+    if (!rawText) return [];
+    const tokens = [];
+    // ", " 단위로 분리하되 뒤에 [신품] 또는 [탈거품]이 붙은 항목만 정확히 추출
+    const chunks = rawText.split(/,\s*(?=[^,\[\]]+\[(?:신품|탈거품)\]\s*\d+개)/);
+    for (const chunk of chunks) {
+      const m = chunk.trim().match(/^(.+?)\s*\[(신품|탈거품)\]\s*(\d+)개$/);
+      if (m) {
+        tokens.push({
+          raw: chunk.trim(),
+          name: m[1].trim(),
+          partType: m[2],
+          qty: parseInt(m[3], 10) || 1
+        });
+      }
+    }
+    return tokens;
+  }
+
   function parseInitialParts(rawText) {
     if (!rawText) return { list: [], manual: '' };
-    const regex = /([^,]+?)\s*\[(신품|탈거품)\]\s*(\d+)개/g;
+    const tokens = extractPartTokens(rawText);
     const list = [];
     let leftover = rawText;
-    let match;
 
-    while ((match = regex.exec(rawText)) !== null) {
-      const name = match[1].trim();
-      const partType = match[2];
-      const qty = parseInt(match[3], 10) || 1;
-      const found = partItems.find(p => p.option_value === name);
-      // 수정 시에는 기존에 이 이력에서 썼던 수량만큼 더해줘야 정확한 가용 재고가 됨
-      const baseNew = (found?.new_qty ?? 0) + (partType === '신품' ? qty : 0);
-      const baseUsed = (found?.used_qty ?? 0) + (partType === '탈거품' ? qty : 0);
+    for (const tk of tokens) {
+      const found = partItems.find(p => p.option_value.trim() === tk.name);
+      const baseNew = (found?.new_qty ?? 0) + (tk.partType === '신품' ? tk.qty : 0);
+      const baseUsed = (found?.used_qty ?? 0) + (tk.partType === '탈거품' ? tk.qty : 0);
       list.push({
-        id: found?.id || null, name, partType, qty,
+        id: found?.id || null, name: tk.name, partType: tk.partType, qty: tk.qty,
         prevNew: baseNew, prevUsed: baseUsed, isRegistered: !!found
       });
-      leftover = leftover.replace(match[0], '');
+      leftover = leftover.replace(tk.raw, '');
     }
     const manual = leftover.split(',').map(s => s.trim()).filter(Boolean).join(', ');
     return { list, manual };
@@ -50,18 +64,31 @@ export default function HistoryDetailModal({ item, options, onClose, onSaved, is
   }
 
   async function restoreStockFromText(partsText) {
-    if (!partsText) return 0;
-    const regex = /([^,]+?)\s*\[(신품|탈거품)\]\s*(\d+)개/g;
-    let match, restoredCount = 0;
-    while ((match = regex.exec(partsText)) !== null) {
-      const partName = match[1].trim();
-      const pType = match[2];
-      const usedQty = parseInt(match[3], 10) || 0;
-      const { data } = await supabase.from('master_options').select('*').eq('option_type', 'part').eq('option_value', partName).single();
-      if (data && usedQty > 0) {
-        const updateObj = pType === '신품' ? { new_qty: (data.new_qty || 0) + usedQty } : { used_qty: (data.used_qty || 0) + usedQty };
-        await supabase.from('master_options').update(updateObj).eq('id', data.id);
-        restoredCount++;
+    const tokens = extractPartTokens(partsText);
+    let restoredCount = 0;
+
+    for (const tk of tokens) {
+      // 메모리 목록에서 먼저 찾고, 없으면 DB에서 직접 조회
+      let targetPart = partItems.find(p => p.option_value.trim() === tk.name);
+      if (!targetPart) {
+        const { data } = await supabase.from('master_options')
+          .select('*')
+          .eq('option_type', 'part')
+          .eq('option_value', tk.name)
+          .maybeSingle();
+        targetPart = data;
+      }
+
+      if (targetPart && tk.qty > 0) {
+        // 최신 수량을 DB에서 한 번 더 읽어 정확히 더하기
+        const { data: latest } = await supabase.from('master_options').select('*').eq('id', targetPart.id).single();
+        if (latest) {
+          const updateObj = tk.partType === '신품'
+            ? { new_qty: (latest.new_qty || 0) + tk.qty }
+            : { used_qty: (latest.used_qty || 0) + tk.qty };
+          await supabase.from('master_options').update(updateObj).eq('id', latest.id);
+          restoredCount++;
+        }
       }
     }
     return restoredCount;
@@ -73,10 +100,8 @@ export default function HistoryDetailModal({ item, options, onClose, onSaved, is
     const pickedText = pickedParts.map(p => p.name + ' [' + p.partType + '] ' + p.qty + '개').join(', ');
     const finalPartsText = [pickedText, manualParts.trim()].filter(Boolean).join(', ');
 
-    // 1. 기존 이력에 묶여 있던 재고를 먼저 원상복구
     await restoreStockFromText(item.replaced_parts);
 
-    // 2. 이력 내용 업데이트
     const { error } = await supabase.from('histories').update({
       event_date: form.event_date, category: form.category,
       attendees: attArr, headcount: attArr.length,
@@ -84,7 +109,6 @@ export default function HistoryDetailModal({ item, options, onClose, onSaved, is
     }).eq('id', item.id);
 
     if (!error) {
-      // 3. 수정 후 최종 선택된 부품 수량만큼 최신 DB에서 재차감
       for (const p of pickedParts) {
         if (p.id && p.isRegistered) {
           const { data: latest } = await supabase.from('master_options').select('*').eq('id', p.id).single();
@@ -107,13 +131,12 @@ export default function HistoryDetailModal({ item, options, onClose, onSaved, is
     const restored = await restoreStockFromText(item.replaced_parts);
     const { error } = await supabase.from('histories').delete().eq('id', item.id);
     if (!error) {
-      alert(restored > 0 ? '이력이 삭제되고 부품 재고가 복구되었습니다!' : '이력이 삭제되었습니다.');
+      alert(restored > 0 ? '이력이 삭제되고 부품 재고(' + restored + '종)가 원래 수량으로 복구되었습니다!' : '이력이 삭제되었습니다.');
       onSaved();
       onClose();
     }
   }
 
-  // 수정 모드일 때 보여줄 가용 재고 보정 리스트
   const adjustedPartItems = partItems.map(p => {
     const oldPicked = parseInitialParts(item.replaced_parts || '').list.filter(x => x.id === p.id);
     const addNew = oldPicked.filter(x => x.partType === '신품').reduce((s, x) => s + x.qty, 0);
