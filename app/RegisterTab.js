@@ -1,6 +1,7 @@
 'use client';
 import React, { useState } from 'react';
 import { supabase } from './supabase';
+import PartsPicker from './PartsPicker';
 
 export default function RegisterTab({ sites, options, onSaved }) {
   const [eventDate, setEventDate] = useState(new Date().toISOString().split('T')[0]);
@@ -17,6 +18,7 @@ export default function RegisterTab({ sites, options, onSaved }) {
 
   const attendeeOptions = options.filter(o => o.option_type === 'attendee').map(o => o.option_value);
   const categoryOptions = options.filter(o => o.option_type === 'category').map(o => o.option_value);
+  const partOptions = options.filter(o => o.option_type === 'part').map(o => o.option_value);
 
   const filteredSites = sites.filter(s =>
     s.site_name.toLowerCase().includes(siteSearch.toLowerCase()) ||
@@ -36,9 +38,7 @@ export default function RegisterTab({ sites, options, onSaved }) {
       s.site_name.toLowerCase().includes(keyword.toLowerCase()) ||
       (s.address || '').toLowerCase().includes(keyword.toLowerCase())
     );
-    if (keyword.trim() !== '' && matches.length === 1) {
-      handleSiteChange(matches[0].site_name);
-    }
+    if (keyword.trim() !== '' && matches.length === 1) handleSiteChange(matches[0].site_name);
   }
 
   function toggleAttendee(name) {
@@ -114,7 +114,7 @@ export default function RegisterTab({ sites, options, onSaved }) {
         React.createElement('button', { type: 'button', onClick: () => addOption('category', newCategory, setNewCategory), className: 'bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs' }, '+ 추가')
       )
     ),
-    React.createElement('input', { type: 'text', value: replacedParts, onChange: e => setReplacedParts(e.target.value), placeholder: '교체 부품 / 비고 (예: Gate B/D 1개 교체)', className: 'w-full border rounded-lg p-2.5 text-sm' }),
+    React.createElement(PartsPicker, { partOptions, value: replacedParts, onChange: setReplacedParts }),
     React.createElement('textarea', { rows: 5, value: actionDetail, onChange: e => setActionDetail(e.target.value), placeholder: '상세 조치내용을 입력하세요.', className: 'w-full border rounded-lg p-2.5 text-sm', required: true }),
     React.createElement('button', { type: 'submit', className: 'w-full bg-blue-600 text-white font-bold py-3 rounded-xl' }, '이력 저장하기')
   );
