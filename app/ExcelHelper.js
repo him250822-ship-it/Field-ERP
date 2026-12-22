@@ -223,64 +223,72 @@ export function importPartsExcel(file, onDone) {
   reader.onload = async (evt) => {
     try {
       const data = new Uint8Array(evt.target.result);
-      // cellFormula: false 옵션으로 수식은 무시하고 눈에 보이는 결과 값만 읽기
       const wb = XLSX.read(data, { type: 'array', cellFormula: false, cellHTML: false });
       const partMap = new Map();
 
       wb.SheetNames.forEach(sheetName => {
         const ws = wb.Sheets[sheetName];
-        // raw: false 로 엑셀 화면에 표시된 텍스트(계산된 숫자) 그대로 가져오기
         const raw = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
-        const hIdx = raw.findIndex(r => Array.isArray(r) && r.some(c => String(c).includes('품명')));
+
+        // '품명'과 '신품'(또는 '현재 재고')이 함께 있는 진짜 현재재고 시트의 제목 줄만 찾기
+        const hIdx = raw.findIndex(r =>
+          Array.isArray(r) &&
+          r.some(c => String(c).replace(/\s+/g, '').includes('품명')) &&
+          r.some(c => /신품|탈거|현재재고/.test(String(c).replace(/\s+/g, '')))
+        );
         if (hIdx === -1) return;
 
-        const topRow = raw[hIdx] || [];
-        const subRow = raw[hIdx + 1] || [];
-        const maxCols = Math.max(topRow.length, subRow.length);
-
+        const headerRow = raw[hIdx] || [];
         let colItem = -1, colModel = -1, colTotal = -1, colNew = -1, colUsed = -1;
-        for (let c = 0; c < maxCols; c++) {
-          const headText = (String(topRow[c] || '') + ' ' + String(subRow[c] || '')).replace(/\s+/g, '');
-          if (headText.includes('품명')) colItem = c;
-          else if (headText.includes('모델')) colModel = c;
-          else if (headText.includes('신품')) colNew = c;
-          else if (headText.includes('탈거')) colUsed = c;
-          else if (headText.includes('현재재고') || headText.includes('총재고') || headText === '재고' || headText === '수량') colTotal = c;
-        }
+
+        headerRow.forEach((cell, c) => {
+          const h = String(cell || '').replace(/\s+/g, '');
+          if (h === '품명' || (h.includes('품명') && colItem === -1)) colItem = c;
+          else if (h.includes('모델')) colModel = c;
+          else if (h === '신품' || h.includes('신품')) colNew = c;
+          else if (h.includes('탈거')) colUsed = c;
+          else if (h.includes('현재재고')) colTotal = c;
+        });
 
         if (colItem === -1) return;
-        // 화면에 보이는 글자에서 숫자와 마이너스 기호만 추출 (쉼표, '개', 공백 제거)
-        const toVisibleNum = (v) => {
-          const cleaned = String(v ?? '').replace(/,/g, '').match(/-?\d+/);
-          return cleaned ? Math.max(0, parseInt(cleaned[0], 10)) : 0;
+        const toNum = (v) => {
+          const m = String(v ?? '').replace(/,/g, '').match(/-?\d+/);
+          return m ? Math.max(0, parseInt(m[0], 10)) : 0;
         };
 
         for (let r = hIdx + 1; r < raw.length; r++) {
           const row = raw[r];
           if (!Array.isArray(row)) continue;
           const itemName = String(row[colItem] || '').trim();
-          if (!itemName || itemName === '품명' || itemName === '신품' || itemName === '탈거품') continue;
+          if (!itemName || itemName === '품명') continue;
 
           const modelName = colModel !== -1 ? String(row[colModel] || '').trim() : '';
-          let newQty = colNew !== -1 ? toVisibleNum(row[colNew]) : 0;
-          let usedQty = colUsed !== -1 ? toVisibleNum(row[colUsed]) : 0;
-          const totalQty = colTotal !== -1 ? toVisibleNum(row[colTotal]) : 0;
+          let newQty = colNew !== -1 ? toNum(row[colNew]) : 0;
+          let usedQty = colUsed !== -1 ? toNum(row[colUsed]) : 0;
+          const totalQty = colTotal !== -1 ? toNum(row[colTotal]) : 0;
 
+          // 신품·탈거품 칸이 비어있고 현재 재고 숫자만 있는 경우(예: 1M GEN2 등) 신품 수량으로 반영
           if (newQty === 0 && usedQty === 0 && totalQty > 0) {
             newQty = totalQty;
           }
 
           const label = modelName ? itemName + ' (' + modelName + ')' : itemName;
-          partMap.set(label, { option_type: 'part', option_value: label, new_qty: newQty, used_qty: usedQty });
+          const prev = partMap.get(label) || { option_type: 'part', option_value: label, new_qty: 0, used_qty: 0 };
+          partMap.set(label, {
+            option_type: 'part',
+            option_value: label,
+            new_qty: prev.new_qty + newQty,
+            used_qty: prev.used_qty + usedQty
+          });
         }
       });
 
-      if (partMap.size === 0) return alert('엑셀에서 [품명] 열을 찾지 못했습니다.');
+      if (partMap.size === 0) return alert('엑셀에서 [품명]과 [현재 재고/신품/탈거품] 열이 있는 시트를 찾지 못했습니다.');
       const rows = Array.from(partMap.values());
       const { error } = await supabase.from('master_options').upsert(rows, { onConflict: 'option_type,option_value' });
       if (error) return alert('저장 오류: ' + error.message);
 
-      alert('완료! 총 ' + rows.length + '종의 부품 수량(화면 표시 숫자 기준)이 정확히 반영되었습니다.');
+      alert('완벽 반영! 총 ' + rows.length + '종의 부품 수량(신품·탈거품)이 정확히 등록되었습니다.');
       onDone();
     } catch (err) { alert('품명 엑셀 오류: ' + err.message); }
   };
