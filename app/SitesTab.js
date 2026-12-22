@@ -6,7 +6,7 @@ import { SiteDetailView, NewSiteModal } from './SiteModals';
 import SiteMergeModal from './SiteMergeModal';
 import KoreaMap, { getRegionZone } from './KoreaMap';
 
-export default function SitesTab({ sites, histories, onRefresh, isAdmin }) {
+export default function SitesTab({ sites, histories, options, onRefresh, isAdmin }) {
   const [search, setSearch] = useState('');
   const [serviceFilter, setServiceFilter] = useState('전체');
   const [zoneFilter, setZoneFilter] = useState('전체');
@@ -32,7 +32,7 @@ export default function SitesTab({ sites, histories, onRefresh, isAdmin }) {
   const selectedSite = sites.find(s => s.site_name === selectedName);
   if (selectedSite) {
     return React.createElement(SiteDetailView, {
-      site: selectedSite, histories, onBack: () => setSelectedName(null), onDelete: deleteSite, onRefresh, isAdmin
+      site: selectedSite, histories, options, onBack: () => setSelectedName(null), onDelete: deleteSite, onRefresh, isAdmin
     });
   }
 
