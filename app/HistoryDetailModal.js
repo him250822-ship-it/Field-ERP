@@ -2,25 +2,21 @@
 import React, { useState } from 'react';
 import { supabase } from './supabase';
 import PartsPicker from './PartsPicker';
+import UnitPicker from './UnitPicker';
 
-export default function HistoryDetailModal({ item, options, onClose, onSaved, isAdmin }) {
+export default function HistoryDetailModal({ item, sites, options, onClose, onSaved, isAdmin }) {
   const [isEditing, setIsEditing] = useState(false);
   const partItems = (options || []).filter(o => o.option_type === 'part');
+  const currentSiteObj = (sites || []).find(s => s.site_name === item.site_name);
+  const registeredUnits = (currentSiteObj?.unit_list || '').split(',').map(u => u.trim()).filter(Boolean);
 
-  // '품명 (모델명) [신품] 2개' 형식에서 정확한 품명, 구분, 수량을 추출하는 함수
   function extractPartTokens(rawText) {
     if (!rawText) return [];
     const tokens = [];
-    // 전체 글자에서 '부품명 [신품 또는 탈거품] 숫자개' 패턴을 직접 추출
     const regex = /([^,]+?)\s*\[(신품|탈거품)\]\s*(\d+)\s*개/g;
     let m;
     while ((m = regex.exec(rawText)) !== null) {
-      tokens.push({
-        raw: m[0].trim(),
-        name: m[1].trim(),
-        partType: m[2],
-        qty: parseInt(m[3], 10) || 1
-      });
+      tokens.push({ raw: m[0].trim(), name: m[1].trim(), partType: m[2], qty: parseInt(m[3], 10) || 1 });
     }
     return tokens;
   }
@@ -30,21 +26,18 @@ export default function HistoryDetailModal({ item, options, onClose, onSaved, is
     const tokens = extractPartTokens(rawText);
     const list = [];
     let leftover = rawText;
-
     for (const tk of tokens) {
       const found = partItems.find(p => p.option_value.trim() === tk.name);
       const baseNew = (found?.new_qty ?? 0) + (tk.partType === '신품' ? tk.qty : 0);
       const baseUsed = (found?.used_qty ?? 0) + (tk.partType === '탈거품' ? tk.qty : 0);
-      list.push({
-        id: found?.id || null, name: tk.name, partType: tk.partType, qty: tk.qty,
-        prevNew: baseNew, prevUsed: baseUsed, isRegistered: !!found
-      });
+      list.push({ id: found?.id || null, name: tk.name, partType: tk.partType, qty: tk.qty, prevNew: baseNew, prevUsed: baseUsed, isRegistered: !!found });
       leftover = leftover.replace(tk.raw, '');
     }
-    const manual = leftover.split(',').map(s => s.trim()).filter(Boolean).join(', ');
-    return { list, manual };
+    return { list, manual: leftover.split(',').map(s => s.trim()).filter(Boolean).join(', ') };
   }
 
+  const [selectedUnits, setSelectedUnits] = useState([]);
+  const [manualUnit, setManualUnit] = useState('');
   const [pickedParts, setPickedParts] = useState([]);
   const [manualParts, setManualParts] = useState('');
   const [form, setForm] = useState({
@@ -58,32 +51,27 @@ export default function HistoryDetailModal({ item, options, onClose, onSaved, is
     const parsed = parseInitialParts(item.replaced_parts || '');
     setPickedParts(parsed.list);
     setManualParts(parsed.manual);
+
+    // 기존 저장된 호기 텍스트를 체크 버튼과 수동 입력으로 자동 분리
+    const existingUnits = (item.unit_name || '').split(',').map(u => u.trim()).filter(Boolean);
+    setSelectedUnits(existingUnits.filter(u => registeredUnits.includes(u)));
+    setManualUnit(existingUnits.filter(u => !registeredUnits.includes(u)).join(', '));
     setIsEditing(true);
   }
 
   async function restoreStockFromText(partsText) {
     const tokens = extractPartTokens(partsText);
     let restoredCount = 0;
-
     for (const tk of tokens) {
-      // 메모리 목록에서 먼저 찾고, 없으면 DB에서 직접 조회
       let targetPart = partItems.find(p => p.option_value.trim() === tk.name);
       if (!targetPart) {
-        const { data } = await supabase.from('master_options')
-          .select('*')
-          .eq('option_type', 'part')
-          .eq('option_value', tk.name)
-          .maybeSingle();
+        const { data } = await supabase.from('master_options').select('*').eq('option_type', 'part').eq('option_value', tk.name).maybeSingle();
         targetPart = data;
       }
-
       if (targetPart && tk.qty > 0) {
-        // 최신 수량을 DB에서 한 번 더 읽어 정확히 더하기
         const { data: latest } = await supabase.from('master_options').select('*').eq('id', targetPart.id).single();
         if (latest) {
-          const updateObj = tk.partType === '신품'
-            ? { new_qty: (latest.new_qty || 0) + tk.qty }
-            : { used_qty: (latest.used_qty || 0) + tk.qty };
+          const updateObj = tk.partType === '신품' ? { new_qty: (latest.new_qty || 0) + tk.qty } : { used_qty: (latest.used_qty || 0) + tk.qty };
           await supabase.from('master_options').update(updateObj).eq('id', latest.id);
           restoredCount++;
         }
@@ -95,13 +83,14 @@ export default function HistoryDetailModal({ item, options, onClose, onSaved, is
   async function handleUpdate(e) {
     e.preventDefault();
     const attArr = form.attendeesText.split(/[,/·\s]+/).map(s => s.trim()).filter(Boolean);
+    const finalUnitText = [...selectedUnits, manualUnit.trim()].filter(Boolean).join(', ');
     const pickedText = pickedParts.map(p => p.name + ' [' + p.partType + '] ' + p.qty + '개').join(', ');
     const finalPartsText = [pickedText, manualParts.trim()].filter(Boolean).join(', ');
 
     await restoreStockFromText(item.replaced_parts);
 
     const { error } = await supabase.from('histories').update({
-      event_date: form.event_date, category: form.category,
+      event_date: form.event_date, category: form.category, unit_name: finalUnitText,
       attendees: attArr, headcount: attArr.length,
       replaced_parts: finalPartsText, action_detail: form.action_detail
     }).eq('id', item.id);
@@ -111,14 +100,12 @@ export default function HistoryDetailModal({ item, options, onClose, onSaved, is
         if (p.id && p.isRegistered) {
           const { data: latest } = await supabase.from('master_options').select('*').eq('id', p.id).single();
           if (latest) {
-            const updateObj = p.partType === '신품'
-              ? { new_qty: Math.max(0, (latest.new_qty || 0) - p.qty) }
-              : { used_qty: Math.max(0, (latest.used_qty || 0) - p.qty) };
+            const updateObj = p.partType === '신품' ? { new_qty: Math.max(0, (latest.new_qty || 0) - p.qty) } : { used_qty: Math.max(0, (latest.used_qty || 0) - p.qty) };
             await supabase.from('master_options').update(updateObj).eq('id', p.id);
           }
         }
       }
-      alert('이력 및 부품 재고가 모두 수정되었습니다!');
+      alert('이력, 호기 및 부품 재고가 모두 수정되었습니다!');
       onSaved();
       onClose();
     } else alert('수정 오류: ' + error.message);
@@ -157,6 +144,11 @@ export default function HistoryDetailModal({ item, options, onClose, onSaved, is
               React.createElement('input', { type: 'date', value: form.event_date, onChange: e => setForm({ ...form, event_date: e.target.value }), className: 'border rounded p-2', required: true }),
               React.createElement('input', { type: 'text', placeholder: '서비스건/증상', value: form.category, onChange: e => setForm({ ...form, category: e.target.value }), className: 'border rounded p-2' })
             ),
+            React.createElement(UnitPicker, {
+              siteName: item.site_name, unitListText: currentSiteObj?.unit_list,
+              selectedUnits, onChangeUnits: setSelectedUnits, manualUnit, onChangeManual: setManualUnit,
+              onUnitSaved: onSaved, isAdmin
+            }),
             React.createElement('input', { type: 'text', placeholder: '출장자 (쉼표로 구분)', value: form.attendeesText, onChange: e => setForm({ ...form, attendeesText: e.target.value }), className: 'w-full border rounded p-2' }),
             React.createElement(PartsPicker, { partItems: adjustedPartItems, selectedList: pickedParts, onChangeList: setPickedParts, manualText: manualParts, onChangeManual: setManualParts }),
             React.createElement('textarea', { rows: 5, placeholder: '상세 조치내용', value: form.action_detail, onChange: e => setForm({ ...form, action_detail: e.target.value }), className: 'w-full border rounded p-2', required: true }),
@@ -167,6 +159,7 @@ export default function HistoryDetailModal({ item, options, onClose, onSaved, is
           )
         : React.createElement('div', { className: 'space-y-3' },
             React.createElement('div', { className: 'text-xs space-y-1 bg-slate-50 p-3 rounded-lg' },
+              React.createElement('p', null, '• 구역/호기: ' + (item.unit_name || '-')),
               React.createElement('p', null, '• 서비스건: ' + (item.category || '-')),
               React.createElement('p', null, '• 출장자 (' + (item.headcount || 0) + '명): ' + ((item.attendees || []).join(', ') || '-')),
               React.createElement('p', null, '• 소모자재: ' + (item.replaced_parts || '-'))
