@@ -67,7 +67,7 @@ export default function Home() {
       }, item.label))
     ),
     React.createElement('main', { className: 'p-4' },
-      tab === 'register' && React.createElement(RegisterTab, { sites, options, onSaved: (move) => { loadAll(); if (move) setTab('histories'); } }),
+      tab === 'register' && React.createElement(RegisterTab, { sites, options, onSaved: (move) => { loadAll(); if (move) setTab('histories'); }, isAdmin }),
       tab === 'sites' && React.createElement(SitesTab, { sites, histories, options, onRefresh: loadAll, isAdmin }),
       (tab === 'histories' || tab === 'upload') && React.createElement(HistoriesTab, { mode: tab, histories, options, onUploaded: () => { loadAll(); setTab('histories'); }, isAdmin })
     )
