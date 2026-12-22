@@ -24,10 +24,44 @@ export default function HistoryDetailModal({ item, onClose, onSaved, isAdmin }) 
     else alert('수정 오류: ' + error.message);
   }
 
+  // 이력 삭제 시 기록된 [신품/탈거품] 수량을 찾아 원래 재고로 되돌리는 함수
+  async function restoreStockFromText(partsText) {
+    if (!partsText) return 0;
+    const regex = /([^,]+?)\s*\[(신품|탈거품)\]\s*(\d+)개/g;
+    let match;
+    let restoredCount = 0;
+
+    while ((match = regex.exec(partsText)) !== null) {
+      const partName = match[1].trim();
+      const pType = match[2];
+      const usedQty = parseInt(match[3], 10) || 0;
+
+      const { data } = await supabase.from('master_options')
+        .select('*')
+        .eq('option_type', 'part')
+        .eq('option_value', partName)
+        .single();
+
+      if (data && usedQty > 0) {
+        const updateObj = pType === '신품'
+          ? { new_qty: (data.new_qty || 0) + usedQty }
+          : { used_qty: (data.used_qty || 0) + usedQty };
+        await supabase.from('master_options').update(updateObj).eq('id', data.id);
+        restoredCount++;
+      }
+    }
+    return restoredCount;
+  }
+
   async function handleDelete() {
-    if (!confirm('이 이력을 삭제하시겠습니까?')) return;
+    if (!confirm('이 이력을 삭제하시겠습니까?\n(차감된 부품 재고도 원래 수량으로 자동 복구됩니다)')) return;
+    const restored = await restoreStockFromText(item.replaced_parts);
     const { error } = await supabase.from('histories').delete().eq('id', item.id);
-    if (!error) { onSaved(); onClose(); }
+    if (!error) {
+      alert(restored > 0 ? '이력이 삭제되고 부품 재고가 원래 수량으로 복구되었습니다!' : '이력이 삭제되었습니다.');
+      onSaved();
+      onClose();
+    }
   }
 
   return React.createElement('div', { className: 'fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50' },
