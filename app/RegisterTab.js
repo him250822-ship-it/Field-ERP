@@ -16,6 +16,7 @@ export default function RegisterTab({ sites, options, onSaved }) {
   const [pickedParts, setPickedParts] = useState([]);
   const [manualParts, setManualParts] = useState('');
   const [actionDetail, setActionDetail] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   const attendeeOptions = options.filter(o => o.option_type === 'attendee').map(o => o.option_value);
   const categoryOptions = options.filter(o => o.option_type === 'category').map(o => o.option_value);
@@ -27,6 +28,7 @@ export default function RegisterTab({ sites, options, onSaved }) {
 
   function handleSiteChange(name) {
     setSelectedSite(name);
+    setErrorMsg('');
     const found = sites.find(s => s.site_name === name);
     setAutoModel(found ? found.model || '' : '');
     setAutoAddress(found ? found.address || '' : '');
@@ -48,7 +50,20 @@ export default function RegisterTab({ sites, options, onSaved }) {
 
   async function handleSubmit(e) {
     e.preventDefault();
-    if (!selectedSite) return alert('현장명을 선택해주세요.');
+    setErrorMsg('');
+
+    // 필수 입력 4가지 항목 단계별 검사 및 안내 메시지
+    const missing = [];
+    if (!selectedSite) missing.push('• 현장명을 선택해주세요.');
+    if (selectedAttendees.length === 0) missing.push('• 출장자를 1명 이상 선택해주세요.');
+    if (!selectedCategory) missing.push('• 서비스건 / 고장 카테고리를 선택해주세요.');
+    if (!actionDetail.trim()) missing.push('• 상세 조치내용을 작성해주세요.');
+
+    if (missing.length > 0) {
+      const msg = '필수 항목이 입력되지 않았습니다:\n' + missing.join('\n');
+      setErrorMsg(missing.join(' / '));
+      return alert(msg);
+    }
 
     const pickedText = pickedParts.map(p => p.name + ' [' + p.partType + '] ' + p.qty + '개').join(', ');
     const finalPartsText = [pickedText, manualParts.trim()].filter(Boolean).join(', ');
@@ -56,7 +71,7 @@ export default function RegisterTab({ sites, options, onSaved }) {
     const { error } = await supabase.from('histories').insert([{
       event_date: eventDate, site_name: selectedSite, model: autoModel, address: autoAddress,
       attendees: selectedAttendees, headcount: selectedAttendees.length,
-      category: selectedCategory, replaced_parts: finalPartsText, action_detail: actionDetail
+      category: selectedCategory, replaced_parts: finalPartsText, action_detail: actionDetail.trim()
     }]);
 
     if (!error) {
@@ -69,24 +84,29 @@ export default function RegisterTab({ sites, options, onSaved }) {
         }
       }
       alert('저장 및 ' + (pickedParts.length > 0 ? '신품/탈거품 재고 차감이 ' : '') + '완료되었습니다!');
-      setSiteSearch(''); setSelectedAttendees([]); setPickedParts([]); setManualParts(''); setActionDetail('');
+      setSiteSearch(''); setSelectedAttendees([]); setSelectedCategory(''); setPickedParts([]); setManualParts(''); setActionDetail('');
       onSaved(true);
     } else alert('오류: ' + error.message);
   }
 
-  return React.createElement('form', { onSubmit: handleSubmit, className: 'bg-white p-5 rounded-xl border space-y-4' },
-    React.createElement('h2', { className: 'font-bold text-base border-b pb-2' }, '출장 및 고장이력 등록'),
+  const reqStar = React.createElement('span', { className: 'text-red-500 font-bold ml-0.5' }, '*');
+
+  return React.createElement('form', { onSubmit: handleSubmit, noValidate: true, className: 'bg-white p-5 rounded-xl border space-y-4' },
+    React.createElement('div', { className: 'flex justify-between items-center border-b pb-2' },
+      React.createElement('h2', { className: 'font-bold text-base' }, '출장 및 고장이력 등록'),
+      React.createElement('span', { className: 'text-[11px] text-red-500 font-semibold' }, '* 표시는 필수 입력 항목')
+    ),
     React.createElement('div', null,
       React.createElement('p', { className: 'text-xs font-semibold text-slate-600 mb-1' }, '발생일자'),
-      React.createElement('input', { type: 'date', value: eventDate, onChange: e => setEventDate(e.target.value), className: 'w-full border rounded-lg p-2.5 text-sm', required: true })
+      React.createElement('input', { type: 'date', value: eventDate, onChange: e => setEventDate(e.target.value), className: 'w-full border rounded-lg p-2.5 text-sm' })
     ),
     React.createElement('div', { className: 'space-y-1.5' },
-      React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, '현장명 검색 및 선택 (' + filteredSites.length + '곳)'),
+      React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, '현장명 검색 및 선택 (' + filteredSites.length + '곳)', reqStar),
       React.createElement('input', {
         type: 'text', value: siteSearch, onChange: e => handleSiteSearch(e.target.value),
         placeholder: '🔍 현장명 또는 지역 입력...', className: 'w-full border border-blue-200 bg-blue-50/40 rounded-lg p-2.5 text-sm'
       }),
-      React.createElement('select', { value: selectedSite, onChange: e => handleSiteChange(e.target.value), className: 'w-full border rounded-lg p-2.5 text-sm bg-white', required: true },
+      React.createElement('select', { value: selectedSite, onChange: e => handleSiteChange(e.target.value), className: 'w-full border rounded-lg p-2.5 text-sm bg-white' },
         React.createElement('option', { value: '' }, '-- 검색된 현장 중 선택하세요 --'),
         filteredSites.map(s => React.createElement('option', { key: s.id, value: s.site_name }, `${s.site_name} (${s.service_type})`))
       )
@@ -96,10 +116,10 @@ export default function RegisterTab({ sites, options, onSaved }) {
       React.createElement('input', { type: 'text', value: autoAddress, onChange: e => setAutoAddress(e.target.value), placeholder: '현장 주소', className: 'border rounded p-2 text-sm bg-white' })
     ),
     React.createElement('div', { className: 'space-y-2' },
-      React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, `출장자 선택 (${selectedAttendees.length}명)`),
+      React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, `출장자 선택 (${selectedAttendees.length}명)`, reqStar),
       React.createElement('div', { className: 'flex flex-wrap gap-2' },
         attendeeOptions.map(n => React.createElement('button', {
-          type: 'button', key: n, onClick: () => setSelectedAttendees(p => p.includes(n) ? p.filter(i => i !== n) : [...p, n]),
+          type: 'button', key: n, onClick: () => { setErrorMsg(''); setSelectedAttendees(p => p.includes(n) ? p.filter(i => i !== n) : [...p, n]); },
           className: `px-3 py-1.5 rounded-full text-xs border ${selectedAttendees.includes(n) ? 'bg-blue-600 text-white' : 'bg-white'}`
         }, n))
       ),
@@ -109,10 +129,10 @@ export default function RegisterTab({ sites, options, onSaved }) {
       )
     ),
     React.createElement('div', { className: 'space-y-2' },
-      React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, '서비스건 / 고장 카테고리'),
+      React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, '서비스건 / 고장 카테고리', reqStar),
       React.createElement('div', { className: 'flex flex-wrap gap-2' },
         categoryOptions.map(c => React.createElement('button', {
-          type: 'button', key: c, onClick: () => setSelectedCategory(c),
+          type: 'button', key: c, onClick: () => { setErrorMsg(''); setSelectedCategory(c); },
           className: `px-3 py-1.5 rounded-lg text-xs border ${selectedCategory === c ? 'bg-indigo-600 text-white' : 'bg-white'}`
         }, c))
       ),
@@ -122,7 +142,16 @@ export default function RegisterTab({ sites, options, onSaved }) {
       )
     ),
     React.createElement(PartsPicker, { partItems, selectedList: pickedParts, onChangeList: setPickedParts, manualText: manualParts, onChangeManual: setManualParts }),
-    React.createElement('textarea', { rows: 5, value: actionDetail, onChange: e => setActionDetail(e.target.value), placeholder: '상세 조치내용을 입력하세요.', className: 'w-full border rounded-lg p-2.5 text-sm', required: true }),
-    React.createElement('button', { type: 'submit', className: 'w-full bg-blue-600 text-white font-bold py-3 rounded-xl' }, '이력 저장하기')
+    React.createElement('div', { className: 'space-y-1' },
+      React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, '상세 조치내용', reqStar),
+      React.createElement('textarea', {
+        rows: 5, value: actionDetail, onChange: e => { setActionDetail(e.target.value); setErrorMsg(''); },
+        placeholder: '상세 조치내용을 입력하세요.', className: 'w-full border rounded-lg p-2.5 text-sm'
+      })
+    ),
+    React.createElement('button', { type: 'submit', className: 'w-full bg-blue-600 text-white font-bold py-3 rounded-xl' }, '이력 저장하기'),
+    errorMsg && React.createElement('p', {
+      className: 'text-xs font-bold text-red-600 bg-red-50 border border-red-200 p-3 rounded-xl text-center'
+    }, '⚠️ ' + errorMsg)
   );
 }
