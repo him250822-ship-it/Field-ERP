@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { supabase } from './supabase';
 
 export default function NewSiteModal({ onClose, onSaved }) {
-  const [form, setForm] = useState({ site_name: '', region: '', address: '', model: '', service_type: '무상', replacement_status: '정상가동', note: '' });
+  const [form, setForm] = useState({ site_name: '', region: '', address: '', model: '', service_type: '무상', replacement_status: '정상가동', note: '', unit_list: '' });
 
   async function handleSave(e) {
     e.preventDefault();
@@ -16,6 +16,7 @@ export default function NewSiteModal({ onClose, onSaved }) {
     React.createElement('form', { onSubmit: handleSave, className: 'bg-white rounded-xl p-5 w-full max-w-md space-y-2.5' },
       React.createElement('h3', { className: 'font-bold text-base' }, '신규 현장 등록'),
       React.createElement('input', { type: 'text', placeholder: '현장명 (필수)', value: form.site_name, onChange: e => setForm({ ...form, site_name: e.target.value }), className: 'w-full border rounded p-2 text-sm', required: true }),
+      React.createElement('input', { type: 'text', placeholder: '구역/PCS 호기 목록 (예: 1호기, 2호기, 3호기)', value: form.unit_list, onChange: e => setForm({ ...form, unit_list: e.target.value }), className: 'w-full border border-blue-200 rounded p-2 text-sm' }),
       React.createElement('input', { type: 'text', placeholder: '현장 주소', value: form.address, onChange: e => setForm({ ...form, address: e.target.value }), className: 'w-full border rounded p-2 text-sm' }),
       React.createElement('input', { type: 'text', placeholder: '이메일 / 비고', value: form.note, onChange: e => setForm({ ...form, note: e.target.value }), className: 'w-full border rounded p-2 text-sm' }),
       React.createElement('div', { className: 'grid grid-cols-2 gap-2' },
