@@ -182,3 +182,37 @@ export function importAddressExcel(file, existingSites, onDone) {
   };
   reader.readAsArrayBuffer(file);
 }
+
+
+export function importPartsExcel(file, onDone) {
+  const reader = new FileReader();
+  reader.onload = async (evt) => {
+    try {
+      const data = new Uint8Array(evt.target.result);
+      const wb = XLSX.read(data, { type: 'array' });
+      const partSet = new Set();
+
+      wb.SheetNames.forEach(sheetName => {
+        const ws = wb.Sheets[sheetName];
+        const raw = XLSX.utils.sheet_to_json(ws, { header: 1 });
+        const hIdx = raw.findIndex(r => Array.isArray(r) && r.some(c => String(c).includes('품명') || String(c).includes('모델')));
+        if (hIdx === -1) return;
+
+        XLSX.utils.sheet_to_json(ws, { range: hIdx }).forEach(r => {
+          const itemName = findCol(r, ['품명']);
+          const modelName = findCol(r, ['모델명', '모델']);
+          if (!itemName || itemName === '품명') return;
+          const label = modelName ? itemName + ' (' + modelName + ')' : itemName;
+          partSet.add(label);
+        });
+      });
+
+      if (partSet.size === 0) return alert('엑셀에서 [품명] 열을 찾지 못했습니다.');
+      const rows = Array.from(partSet).map(v => ({ option_type: 'part', option_value: v }));
+      await supabase.from('master_options').upsert(rows, { onConflict: 'option_type,option_value' });
+      alert('완료! 총 ' + rows.length + '종의 부품(품명·모델명)이 등록되었습니다.');
+      onDone();
+    } catch (err) { alert('품명 엑셀 오류: ' + err.message); }
+  };
+  reader.readAsArrayBuffer(file);
+}
