@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { supabase } from './supabase';
 import HistoryDetailModal from './HistoryDetailModal';
 import NewSiteModal from './NewSiteModal';
+import UnitPicker from './UnitPicker';
 
 export { NewSiteModal };
 
@@ -17,12 +18,45 @@ export function SiteDetailView({ site, histories, options, onBack, onDelete, onR
   const visibleHist = yearFilter === '전체' ? siteHistories : siteHistories.filter(h => (h.event_date || '').startsWith(yearFilter));
   const partsUsedCount = siteHistories.filter(h => h.replaced_parts && h.replaced_parts.trim() !== '').length;
 
+  // 등록된 호기 목록을 구역별로 깔끔하게 요약 정리하는 함수
+  function renderUnitSummary(unitText) {
+    if (!unitText) return null;
+    const units = unitText.split(',').map(u => u.trim()).filter(Boolean);
+    if (units.length === 0) return null;
+
+    const groups = {};
+    let hasZone = false;
+    units.forEach(u => {
+      const m = u.match(/^(.+?구역)\s+(.+)$/);
+      if (m) {
+        hasZone = true;
+        if (!groups[m[1]]) groups[m[1]] = [];
+        groups[m[1]].push(m[2]);
+      } else {
+        if (!groups['전체']) groups['전체'] = [];
+        groups['전체'].push(u);
+      }
+    });
+
+    if (hasZone) {
+      const zKeys = Object.keys(groups).sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
+      return React.createElement('div', { className: 'flex flex-wrap gap-1.5 pt-1' },
+        zKeys.map(z => React.createElement('span', {
+          key: z, className: 'text-[11px] bg-blue-50 text-blue-800 border border-blue-200 px-2 py-0.5 rounded-md font-semibold'
+        }, z + ' (' + groups[z].length + '대)'))
+      );
+    }
+
+    return React.createElement('p', { className: 'text-xs text-blue-700 font-semibold' },
+      '등록 호기: 총 ' + units.length + '대 (' + units[0] + ' ~ ' + units[units.length - 1] + ')'
+    );
+  }
+
   async function handleUpdate(e) {
     e.preventDefault();
     const { error } = await supabase.from('sites').update({
       region: form.region, address: form.address, model: form.model,
-      service_type: form.service_type, replacement_status: form.replacement_status,
-      note: form.note, unit_list: form.unit_list
+      service_type: form.service_type, replacement_status: form.replacement_status, note: form.note
     }).eq('site_name', site.site_name);
     if (!error) { alert('수정되었습니다!'); setIsEditing(false); onRefresh(); }
     else alert('오류: ' + error.message);
@@ -44,7 +78,11 @@ export function SiteDetailView({ site, histories, options, onBack, onDelete, onR
             ),
             React.createElement('input', { type: 'text', placeholder: '제품 모델', value: form.model || '', onChange: e => setForm({ ...form, model: e.target.value }), className: 'border rounded p-2 text-sm bg-white' })
           ),
-          React.createElement('input', { type: 'text', placeholder: '구역/PCS 호기 목록 (쉼표 구분: 1호기, 2호기, 3호기)', value: form.unit_list || '', onChange: e => setForm({ ...form, unit_list: e.target.value }), className: 'w-full border border-blue-200 rounded p-2 text-sm bg-white' }),
+          React.createElement(UnitPicker, {
+            siteName: site.site_name, unitListText: site.unit_list,
+            selectedUnits: [], onChangeUnits: () => {}, manualUnit: '', onChangeManual: () => {},
+            onUnitSaved: onRefresh, isAdmin
+          }),
           React.createElement('input', { type: 'text', placeholder: '현장 주소', value: form.address || '', onChange: e => setForm({ ...form, address: e.target.value }), className: 'w-full border rounded p-2 text-sm bg-white' }),
           React.createElement('input', { type: 'text', placeholder: '담당자 이메일 / 비고', value: form.note || '', onChange: e => setForm({ ...form, note: e.target.value }), className: 'w-full border rounded p-2 text-sm bg-white' }),
           React.createElement('input', { type: 'text', placeholder: '교체상황', value: form.replacement_status || '', onChange: e => setForm({ ...form, replacement_status: e.target.value }), className: 'w-full border rounded p-2 text-sm bg-white' }),
@@ -56,7 +94,7 @@ export function SiteDetailView({ site, histories, options, onBack, onDelete, onR
             React.createElement('span', { className: 'text-xs px-2.5 py-1 rounded font-bold bg-blue-100 text-blue-800' }, site.service_type)
           ),
           React.createElement('p', { className: 'text-xs text-slate-600' }, '모델: ' + (site.model || '-') + ' | 상태: ' + (site.replacement_status || '정상가동')),
-          site.unit_list && React.createElement('p', { className: 'text-xs text-blue-700 font-semibold' }, '등록 호기: ' + site.unit_list),
+          renderUnitSummary(site.unit_list),
           React.createElement('p', { className: 'text-xs text-slate-700 font-medium' }, '주소: ' + (site.address || '미등록')),
           site.note && React.createElement('p', { className: 'text-xs text-indigo-600' }, '이메일/비고: ' + site.note)
         ),
@@ -91,6 +129,6 @@ export function SiteDetailView({ site, histories, options, onBack, onDelete, onR
             React.createElement('p', { className: 'text-xs text-slate-600 line-clamp-1' }, h.action_detail || '내용 없음')
           ))
         ),
-    selectedHist && React.createElement(HistoryDetailModal, { item: selectedHist, options, onClose: () => setSelectedHist(null), onSaved: onRefresh, isAdmin })
+    selectedHist && React.createElement(HistoryDetailModal, { item: selectedHist, sites: [site], options, onClose: () => setSelectedHist(null), onSaved: onRefresh, isAdmin })
   );
 }
