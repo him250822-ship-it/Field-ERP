@@ -117,35 +117,66 @@ export function importAddressExcel(file, existingSites, onDone) {
       const wb = XLSX.read(data, { type: 'array' });
       let updated = 0;
 
-      // 모든 시트를 확인하여 주소 데이터 추출
+      // 괄호, 용량(2M, 3MW 등), 특수문자를 제거해 순수 핵심 이름만 남기는 도우미
+      const normalize = (str) => String(str || '')
+        .replace(/\(.*?\)|\[.*?\]/g, '')
+        .replace(/\d+(\.\d+)?\s*(kw|mw|m|호기|단계|차)/gi, '')
+        .replace(/[_\-\s·.,]/g, '')
+        .toLowerCase();
+
       for (const sheetName of wb.SheetNames) {
         const ws = wb.Sheets[sheetName];
         const rows = XLSX.utils.sheet_to_json(ws, { header: 1 });
+
         for (const row of rows) {
           if (!Array.isArray(row)) continue;
           const cells = row.map(c => String(c || '').trim()).filter(Boolean);
           if (cells.length < 2) continue;
-          const place = cells[0];
-          const rawRight = cells.slice(1).join(' ');
-          if (place.includes('설치') || rawRight.length < 4) continue;
-          const { email, cleanAddress } = splitEmailAndAddress(rawRight);
-          const cleanPlace = place.replace(/[()_\-\s]/g, '').toLowerCase();
-          const kws = place.split(/[()_\-\s]+/).filter(w => w.length >= 2);
+
+          // 가로 행의 각 칸에서 설치장소(현장명), 주소, 이메일을 역할별로 자동 분류
+          let placeCells = [];
+          let addrCells = [];
+          let foundEmails = [];
+
+          for (const cell of cells) {
+            if (cell.includes('설치장소') || cell.includes('현장명') || cell === '주소') continue;
+            const { email, cleanAddress } = splitEmailAndAddress(cell);
+            if (email) foundEmails.push(email);
+            if (!cleanAddress) continue;
+
+            // 주소 특징(도/시/군/구/읍/면/로/길 + 숫자)이 있으면 주소 칸으로 분류
+            if (/(시|도|군|구|읍|면|동|리|로|길)\s*\d*/.test(cleanAddress) && cleanAddress.length >= 6) {
+              addrCells.push(cleanAddress);
+            } else {
+              placeCells.push(cleanAddress);
+            }
+          }
+
+          const placeRaw = placeCells.join(' ').trim();
+          const finalAddr = addrCells.join(' ').trim();
+          const finalEmail = foundEmails.join(', ');
+          if (!placeRaw || !finalAddr) continue;
+
+          const normPlace = normalize(placeRaw);
+          const placeTokens = placeRaw.split(/[()_\-\s]+/).map(t => normalize(t)).filter(t => t.length >= 2);
+
           const matched = existingSites.filter(s => {
-            const cleanSite = s.site_name.replace(/[()_\-\s]/g, '').toLowerCase();
-            if (cleanSite.includes(cleanPlace) || cleanPlace.includes(cleanSite)) return true;
-            return kws.length > 0 && kws.every(k => s.site_name.toLowerCase().includes(k.toLowerCase()));
+            const normSite = normalize(s.site_name);
+            if (!normSite || !normPlace) return false;
+            if (normSite.includes(normPlace) || normPlace.includes(normSite)) return true;
+            return placeTokens.length > 0 && placeTokens.some(tk => tk.length >= 3 && normSite.includes(tk));
           });
+
           for (const site of matched) {
-            const updateObj = { address: cleanAddress };
-            if (email) updateObj.note = email;
+            const updateObj = { address: finalAddr };
+            if (finalEmail) updateObj.note = finalEmail;
             await supabase.from('sites').update(updateObj).eq('site_name', site.site_name);
-            await supabase.from('histories').update({ address: cleanAddress }).eq('site_name', site.site_name);
+            await supabase.from('histories').update({ address: finalAddr }).eq('site_name', site.site_name);
             updated++;
           }
         }
       }
-      alert('완료! 총 ' + updated + '개 현장의 주소와 이메일이 반영되었습니다.');
+      alert('주소 매칭 완료! 총 ' + updated + '개 현장의 주소가 가로 행 기준으로 자동 반영되었습니다.');
       onDone();
     } catch (err) { alert('오류: ' + err.message); }
   };
