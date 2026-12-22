@@ -12,8 +12,7 @@ export default function Home() {
   const [options, setOptions] = useState([]);
   const [isAdmin, setIsAdmin] = useState(false);
 
-  // ▼▼▼ 관리자 비밀번호 (원하는 숫자로 변경 가능) ▼▼▼
-  const ADMIN_PW = '2059';
+  const ADMIN_PW = '1234';
 
   async function loadAll() {
     const [s, h, o] = await Promise.all([
