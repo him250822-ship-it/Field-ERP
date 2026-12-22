@@ -1,7 +1,6 @@
 'use client';
 import React from 'react';
 
-// 주소나 현장명에서 6개 권역을 자동 판별하는 함수
 export function getRegionZone(site) {
   const text = ((site.address || '') + ' ' + (site.region || '') + ' ' + (site.site_name || '')).toLowerCase();
   if (/제주|서귀포/.test(text)) return '제주권';
@@ -15,12 +14,12 @@ export function getRegionZone(site) {
 
 export default function KoreaMap({ sites, selectedZone, onSelectZone }) {
   const zones = [
-    { name: '수도권', top: '23%', left: '34%' },
-    { name: '강원권', top: '20%', left: '63%' },
-    { name: '충청권', top: '43%', left: '38%' },
-    { name: '경상권', top: '53%', left: '68%' },
-    { name: '전라권', top: '67%', left: '35%' },
-    { name: '제주권', top: '90%', left: '33%' }
+    { name: '수도권', top: '24%', left: '34%' },
+    { name: '강원권', top: '21%', left: '61%' },
+    { name: '충청권', top: '44%', left: '37%' },
+    { name: '경상권', top: '54%', left: '68%' },
+    { name: '전라권', top: '69%', left: '33%' },
+    { name: '제주권', top: '91%', left: '38%' }
   ];
 
   const counts = {};
@@ -30,67 +29,69 @@ export default function KoreaMap({ sites, selectedZone, onSelectZone }) {
     if (counts[z] !== undefined) counts[z]++;
   });
 
-  return React.createElement('div', { className: 'bg-white p-4 rounded-xl border shadow-sm space-y-3' },
-    React.createElement('div', { className: 'flex justify-between items-center' },
-      React.createElement('h2', { className: 'font-bold text-sm text-slate-800' }, '권역별 사이트 설치 현황'),
+  const getFill = (zoneName) => selectedZone === zoneName ? '#1d4ed8' : '#e2e8f0';
+
+  return React.createElement('div', { className: 'bg-gradient-to-b from-slate-50 to-slate-100 p-4 rounded-2xl border shadow-sm space-y-3' },
+    React.createElement('div', { className: 'flex justify-between items-center bg-white/80 px-3 py-2 rounded-xl border' },
+      React.createElement('h2', { className: 'font-bold text-sm text-slate-800' }, '상업용 사이트 설치 현황'),
       selectedZone !== '전체' && React.createElement('button', {
         type: 'button', onClick: () => onSelectZone('전체'),
-        className: 'text-xs bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg font-bold'
-      }, '전체보기 (' + sites.length + '곳)')
+        className: 'text-xs bg-blue-600 text-white px-2.5 py-1 rounded-lg font-bold shadow-sm'
+      }, '전체보기 (' + sites.length + ')')
     ),
-    React.createElement('div', { className: 'relative w-full max-w-[320px] mx-auto select-none' },
-      React.createElement('svg', { viewBox: '0 0 300 380', className: 'w-full h-auto drop-shadow' },
-        // 수도권
+    React.createElement('div', { className: 'relative w-full max-w-[330px] mx-auto select-none py-1' },
+      React.createElement('svg', { viewBox: '0 0 320 420', className: 'w-full h-auto', style: { filter: 'drop-shadow(3px 6px 4px rgba(15,23,42,0.28))' } },
+        // 수도권 (강화도·경기만 해안선 반영)
         React.createElement('path', {
-          d: 'M75,45 L125,35 L140,85 L115,115 L75,105 L65,70 Z',
+          d: 'M88,48 L112,38 L134,52 L142,84 L126,112 L94,116 L76,102 L68,86 L80,74 L74,62 Z',
+          fill: getFill('수도권'), stroke: '#94a3b8', strokeWidth: '1.2',
           onClick: () => onSelectZone(selectedZone === '수도권' ? '전체' : '수도권'),
-          className: 'cursor-pointer transition-colors ' + (selectedZone === '수도권' ? 'fill-blue-600' : 'fill-slate-200 hover:fill-blue-200'),
-          stroke: '#fff', strokeWidth: '2'
+          className: 'cursor-pointer hover:opacity-85 transition-all'
         }),
-        // 강원권
+        // 강원권 (동해안 굴곡 및 태백산맥 반영)
         React.createElement('path', {
-          d: 'M125,35 L205,25 L235,115 L165,120 L140,85 Z',
+          d: 'M112,38 L168,26 L202,38 L224,78 L244,118 L186,126 L154,118 L142,84 L134,52 Z',
+          fill: getFill('강원권'), stroke: '#94a3b8', strokeWidth: '1.2',
           onClick: () => onSelectZone(selectedZone === '강원권' ? '전체' : '강원권'),
-          className: 'cursor-pointer transition-colors ' + (selectedZone === '강원권' ? 'fill-blue-600' : 'fill-slate-200 hover:fill-blue-200'),
-          stroke: '#fff', strokeWidth: '2'
+          className: 'cursor-pointer hover:opacity-85 transition-all'
         }),
-        // 충청권
+        // 충청권 (태안반도·서해안 굴곡 반영)
         React.createElement('path', {
-          d: 'M65,115 L155,115 L165,175 L95,185 L55,155 Z',
+          d: 'M76,114 L126,112 L154,118 L166,144 L152,184 L112,188 L82,184 L64,164 L52,144 L66,130 Z',
+          fill: getFill('충청권'), stroke: '#94a3b8', strokeWidth: '1.2',
           onClick: () => onSelectZone(selectedZone === '충청권' ? '전체' : '충청권'),
-          className: 'cursor-pointer transition-colors ' + (selectedZone === '충청권' ? 'fill-blue-600' : 'fill-slate-200 hover:fill-blue-200'),
-          stroke: '#fff', strokeWidth: '2'
+          className: 'cursor-pointer hover:opacity-85 transition-all'
         }),
-        // 경상권
+        // 경상권 (포항 영일만·부산·남해안 리아스식 해안 반영)
         React.createElement('path', {
-          d: 'M155,120 L235,115 L245,245 L175,260 L155,180 Z',
+          d: 'M154,118 L244,118 L252,168 L262,192 L248,214 L254,234 L232,262 L198,274 L174,268 L158,232 L152,184 L166,144 Z',
+          fill: getFill('경상권'), stroke: '#94a3b8', strokeWidth: '1.2',
           onClick: () => onSelectZone(selectedZone === '경상권' ? '전체' : '경상권'),
-          className: 'cursor-pointer transition-colors ' + (selectedZone === '경상권' ? 'fill-blue-600' : 'fill-slate-200 hover:fill-blue-200'),
-          stroke: '#fff', strokeWidth: '2'
+          className: 'cursor-pointer hover:opacity-85 transition-all'
         }),
-        // 전라권
+        // 전라권 (변산반도·해남 땅끝·다도해 해안선 반영)
         React.createElement('path', {
-          d: 'M75,185 L155,180 L175,260 L115,295 L60,265 Z',
+          d: 'M82,184 L152,184 L158,232 L174,268 L152,292 L124,308 L92,318 L66,308 L58,282 L72,256 L62,232 L76,208 Z',
+          fill: getFill('전라권'), stroke: '#94a3b8', strokeWidth: '1.2',
           onClick: () => onSelectZone(selectedZone === '전라권' ? '전체' : '전라권'),
-          className: 'cursor-pointer transition-colors ' + (selectedZone === '전라권' ? 'fill-blue-600' : 'fill-slate-200 hover:fill-blue-200'),
-          stroke: '#fff', strokeWidth: '2'
+          className: 'cursor-pointer hover:opacity-85 transition-all'
         }),
-        // 제주권
-        React.createElement('ellipse', {
-          cx: '100', cy: '345', rx: '28', ry: '14',
+        // 제주권 (실제 타원형 한라산 섬 형태)
+        React.createElement('path', {
+          d: 'M78,376 Q106,364 134,376 Q138,390 106,394 Q74,390 78,376 Z',
+          fill: getFill('제주권'), stroke: '#94a3b8', strokeWidth: '1.2',
           onClick: () => onSelectZone(selectedZone === '제주권' ? '전체' : '제주권'),
-          className: 'cursor-pointer transition-colors ' + (selectedZone === '제주권' ? 'fill-blue-600' : 'fill-slate-200 hover:fill-blue-200'),
-          stroke: '#fff', strokeWidth: '2'
+          className: 'cursor-pointer hover:opacity-85 transition-all'
         })
       ),
       zones.map(z => React.createElement('button', {
         key: z.name, type: 'button',
         onClick: () => onSelectZone(selectedZone === z.name ? '전체' : z.name),
         style: { top: z.top, left: z.left, transform: 'translate(-50%, -50%)' },
-        className: 'absolute px-2 py-0.5 rounded-full text-[11px] font-bold shadow-sm whitespace-nowrap ' +
-          (selectedZone === z.name ? 'bg-blue-800 text-white' : 'bg-white/90 text-slate-800 border')
+        className: 'absolute px-2.5 py-1 rounded-full text-xs font-extrabold shadow-md whitespace-nowrap transition-transform active:scale-95 ' +
+          (selectedZone === z.name ? 'bg-blue-900 text-white ring-2 ring-white' : 'bg-white/95 text-slate-800 border border-slate-300')
       }, z.name + ' : ' + counts[z.name]))
     ),
-    React.createElement('p', { className: 'text-[11px] text-center text-slate-400' }, '지도에서 권역을 누르면 해당 지역 현장만 아래에 표시됩니다.')
+    React.createElement('p', { className: 'text-[11px] text-center text-slate-500' }, '권역을 터치하면 해당 지역 현장 목록만 필터링됩니다.')
   );
 }
