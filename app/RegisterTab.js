@@ -13,16 +13,16 @@ export default function RegisterTab({ sites, options, onSaved }) {
   const [newAttendee, setNewAttendee] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [newCategory, setNewCategory] = useState('');
-  const [replacedParts, setReplacedParts] = useState('');
+  const [pickedParts, setPickedParts] = useState([]);
+  const [manualParts, setManualParts] = useState('');
   const [actionDetail, setActionDetail] = useState('');
 
   const attendeeOptions = options.filter(o => o.option_type === 'attendee').map(o => o.option_value);
   const categoryOptions = options.filter(o => o.option_type === 'category').map(o => o.option_value);
-  const partOptions = options.filter(o => o.option_type === 'part').map(o => o.option_value);
+  const partItems = options.filter(o => o.option_type === 'part');
 
   const filteredSites = sites.filter(s =>
-    s.site_name.toLowerCase().includes(siteSearch.toLowerCase()) ||
-    (s.address || '').toLowerCase().includes(siteSearch.toLowerCase())
+    s.site_name.toLowerCase().includes(siteSearch.toLowerCase()) || (s.address || '').toLowerCase().includes(siteSearch.toLowerCase())
   );
 
   function handleSiteChange(name) {
@@ -35,14 +35,9 @@ export default function RegisterTab({ sites, options, onSaved }) {
   function handleSiteSearch(keyword) {
     setSiteSearch(keyword);
     const matches = sites.filter(s =>
-      s.site_name.toLowerCase().includes(keyword.toLowerCase()) ||
-      (s.address || '').toLowerCase().includes(keyword.toLowerCase())
+      s.site_name.toLowerCase().includes(keyword.toLowerCase()) || (s.address || '').toLowerCase().includes(keyword.toLowerCase())
     );
     if (keyword.trim() !== '' && matches.length === 1) handleSiteChange(matches[0].site_name);
-  }
-
-  function toggleAttendee(name) {
-    setSelectedAttendees(prev => prev.includes(name) ? prev.filter(i => i !== name) : [...prev, name]);
   }
 
   async function addOption(type, val, clear) {
@@ -54,14 +49,27 @@ export default function RegisterTab({ sites, options, onSaved }) {
   async function handleSubmit(e) {
     e.preventDefault();
     if (!selectedSite) return alert('현장명을 선택해주세요.');
+
+    const pickedText = pickedParts.map(p => p.name + ' [' + p.partType + '] ' + p.qty + '개').join(', ');
+    const finalPartsText = [pickedText, manualParts.trim()].filter(Boolean).join(', ');
+
     const { error } = await supabase.from('histories').insert([{
       event_date: eventDate, site_name: selectedSite, model: autoModel, address: autoAddress,
       attendees: selectedAttendees, headcount: selectedAttendees.length,
-      category: selectedCategory, replaced_parts: replacedParts, action_detail: actionDetail
+      category: selectedCategory, replaced_parts: finalPartsText, action_detail: actionDetail
     }]);
+
     if (!error) {
-      alert('저장되었습니다!');
-      setSiteSearch(''); setSelectedAttendees([]); setReplacedParts(''); setActionDetail('');
+      for (const item of pickedParts) {
+        if (item.id && item.isRegistered) {
+          const updateObj = item.partType === '신품'
+            ? { new_qty: Math.max(0, item.prevNew - item.qty) }
+            : { used_qty: Math.max(0, item.prevUsed - item.qty) };
+          await supabase.from('master_options').update(updateObj).eq('id', item.id);
+        }
+      }
+      alert('저장 및 ' + (pickedParts.length > 0 ? '신품/탈거품 재고 차감이 ' : '') + '완료되었습니다!');
+      setSiteSearch(''); setSelectedAttendees([]); setPickedParts([]); setManualParts(''); setActionDetail('');
       onSaved(true);
     } else alert('오류: ' + error.message);
   }
@@ -73,11 +81,10 @@ export default function RegisterTab({ sites, options, onSaved }) {
       React.createElement('input', { type: 'date', value: eventDate, onChange: e => setEventDate(e.target.value), className: 'w-full border rounded-lg p-2.5 text-sm', required: true })
     ),
     React.createElement('div', { className: 'space-y-1.5' },
-      React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, '현장명 검색 및 선택 (검색 결과 ' + filteredSites.length + '곳)'),
+      React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, '현장명 검색 및 선택 (' + filteredSites.length + '곳)'),
       React.createElement('input', {
         type: 'text', value: siteSearch, onChange: e => handleSiteSearch(e.target.value),
-        placeholder: '🔍 현장명 또는 지역 입력 (예: 당진, 경주)...',
-        className: 'w-full border border-blue-200 bg-blue-50/40 rounded-lg p-2.5 text-sm'
+        placeholder: '🔍 현장명 또는 지역 입력...', className: 'w-full border border-blue-200 bg-blue-50/40 rounded-lg p-2.5 text-sm'
       }),
       React.createElement('select', { value: selectedSite, onChange: e => handleSiteChange(e.target.value), className: 'w-full border rounded-lg p-2.5 text-sm bg-white', required: true },
         React.createElement('option', { value: '' }, '-- 검색된 현장 중 선택하세요 --'),
@@ -85,14 +92,14 @@ export default function RegisterTab({ sites, options, onSaved }) {
       )
     ),
     React.createElement('div', { className: 'grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-lg border' },
-      React.createElement('input', { type: 'text', value: autoModel, onChange: e => setAutoModel(e.target.value), placeholder: '제품 모델 (자동입력)', className: 'border rounded p-2 text-sm bg-white' }),
-      React.createElement('input', { type: 'text', value: autoAddress, onChange: e => setAutoAddress(e.target.value), placeholder: '현장 주소 (자동입력)', className: 'border rounded p-2 text-sm bg-white' })
+      React.createElement('input', { type: 'text', value: autoModel, onChange: e => setAutoModel(e.target.value), placeholder: '제품 모델', className: 'border rounded p-2 text-sm bg-white' }),
+      React.createElement('input', { type: 'text', value: autoAddress, onChange: e => setAutoAddress(e.target.value), placeholder: '현장 주소', className: 'border rounded p-2 text-sm bg-white' })
     ),
     React.createElement('div', { className: 'space-y-2' },
       React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, `출장자 선택 (${selectedAttendees.length}명)`),
       React.createElement('div', { className: 'flex flex-wrap gap-2' },
         attendeeOptions.map(n => React.createElement('button', {
-          type: 'button', key: n, onClick: () => toggleAttendee(n),
+          type: 'button', key: n, onClick: () => setSelectedAttendees(p => p.includes(n) ? p.filter(i => i !== n) : [...p, n]),
           className: `px-3 py-1.5 rounded-full text-xs border ${selectedAttendees.includes(n) ? 'bg-blue-600 text-white' : 'bg-white'}`
         }, n))
       ),
@@ -114,7 +121,7 @@ export default function RegisterTab({ sites, options, onSaved }) {
         React.createElement('button', { type: 'button', onClick: () => addOption('category', newCategory, setNewCategory), className: 'bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs' }, '+ 추가')
       )
     ),
-    React.createElement(PartsPicker, { partOptions, value: replacedParts, onChange: setReplacedParts }),
+    React.createElement(PartsPicker, { partItems, selectedList: pickedParts, onChangeList: setPickedParts, manualText: manualParts, onChangeManual: setManualParts }),
     React.createElement('textarea', { rows: 5, value: actionDetail, onChange: e => setActionDetail(e.target.value), placeholder: '상세 조치내용을 입력하세요.', className: 'w-full border rounded-lg p-2.5 text-sm', required: true }),
     React.createElement('button', { type: 'submit', className: 'w-full bg-blue-600 text-white font-bold py-3 rounded-xl' }, '이력 저장하기')
   );
