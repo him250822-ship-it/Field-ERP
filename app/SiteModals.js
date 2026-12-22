@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { supabase } from './supabase';
 
-export function SiteDetailView({ site, histories, onBack, onDelete, onRefresh }) {
+export function SiteDetailView({ site, histories, onBack, onDelete, onRefresh, isAdmin }) {
   const [isEditing, setIsEditing] = useState(false);
   const [form, setForm] = useState({ ...site });
   const siteHistories = histories.filter(h => h.site_name === site.site_name);
@@ -22,7 +22,7 @@ export function SiteDetailView({ site, histories, onBack, onDelete, onRefresh })
       React.createElement('button', { type: 'button', onClick: onBack, className: 'text-sm text-blue-600 font-bold' }, '← 현장 목록으로'),
       React.createElement('div', { className: 'flex gap-2' },
         React.createElement('button', { type: 'button', onClick: () => { setForm({ ...site }); setIsEditing(!isEditing); }, className: 'text-xs bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg font-bold' }, isEditing ? '취소' : '정보 수정'),
-        React.createElement('button', { type: 'button', onClick: e => onDelete(e, site.site_name), className: 'text-xs bg-red-50 text-red-600 px-3 py-1.5 rounded-lg font-bold' }, '삭제')
+        isAdmin && React.createElement('button', { type: 'button', onClick: e => onDelete(e, site.site_name), className: 'text-xs bg-red-50 text-red-600 px-3 py-1.5 rounded-lg font-bold' }, '삭제')
       )
     ),
     isEditing
