@@ -267,3 +267,67 @@ export function importPartsExcel(file, onDone) {
   };
   reader.readAsArrayBuffer(file);
 }
+
+
+export function exportStockAuditExcel(options, histories, startDate, endDate) {
+  const partItems = (options || []).filter(o => o.option_type === 'part');
+  if (partItems.length === 0) return alert('등록된 부품 재고 데이터가 없습니다.');
+
+  const filteredHist = (histories || []).filter(h => {
+    const d = h.event_date || '';
+    if (startDate && d < startDate) return false;
+    if (endDate && d > endDate) return false;
+    return true;
+  });
+
+  const usageMap = new Map();
+  const detailRows = [];
+  const regex = /([^,]+?)\s*\[(신품|탈거품)\]\s*(\d+)\s*개/g;
+
+  filteredHist.forEach(h => {
+    if (!h.replaced_parts) return;
+    let m;
+    while ((m = regex.exec(h.replaced_parts)) !== null) {
+      const name = m[1].trim();
+      const pType = m[2];
+      const qty = parseInt(m[3], 10) || 0;
+      const prev = usageMap.get(name) || { usedNew: 0, usedOld: 0 };
+      if (pType === '신품') prev.usedNew += qty;
+      else prev.usedOld += qty;
+      usageMap.set(name, prev);
+
+      detailRows.push({
+        '사용일자': h.event_date || '',
+        '현장명': h.site_name || '',
+        '품명 (모델명)': name,
+        '구분': pType,
+        '사용수량': qty
+      });
+    }
+  });
+
+  const summaryRows = partItems.map(p => {
+    const u = usageMap.get(p.option_value.trim()) || { usedNew: 0, usedOld: 0 };
+    const curNew = p.new_qty ?? 0;
+    const curOld = p.used_qty ?? 0;
+    const curTotal = curNew + curOld;
+    const totalUsed = u.usedNew + u.usedOld;
+    return {
+      '품명 (모델명)': p.option_value,
+      '기간 전 총재고': curTotal + totalUsed,
+      '신품 사용량': u.usedNew,
+      '탈거품 사용량': u.usedOld,
+      '총 사용량': totalUsed,
+      '현재 신품재고': curNew,
+      '현재 탈거품재고': curOld,
+      '현재 총재고': curTotal
+    };
+  });
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), '품목별 재고현황');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(detailRows.length > 0 ? detailRows : [{ '안내': '해당 기간 자재 사용 내역 없음' }]), '자재 사용 상세내역');
+
+  const label = (startDate || endDate) ? (startDate || '처음') + '_' + (endDate || '현재') : new Date().toISOString().split('T')[0];
+  XLSX.writeFile(wb, '월말_재고실사_현황_' + label + '.xlsx');
+}
