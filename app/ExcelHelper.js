@@ -229,31 +229,54 @@ export function importPartsExcel(file, onDone) {
       wb.SheetNames.forEach(sheetName => {
         const ws = wb.Sheets[sheetName];
         const raw = XLSX.utils.sheet_to_json(ws, { header: 1 });
-        const hIdx = raw.findIndex(r => Array.isArray(r) && r.some(c => String(c).includes('품명') || String(c).includes('모델')));
+        const hIdx = raw.findIndex(r => Array.isArray(r) && r.some(c => String(c).includes('품명')));
         if (hIdx === -1) return;
 
-        XLSX.utils.sheet_to_json(ws, { range: hIdx }).forEach(r => {
-          const itemName = findCol(r, ['품명']);
-          const modelName = findCol(r, ['모델명', '모델']);
-          if (!itemName || itemName === '품명') return;
+        // 품명 줄(hIdx)과 바로 아랫줄(hIdx+1)의 제목을 합쳐서 열(Column) 위치를 정확히 찾기
+        const topRow = raw[hIdx] || [];
+        const subRow = raw[hIdx + 1] || [];
+        const maxCols = Math.max(topRow.length, subRow.length);
 
-          const newRaw = findCol(r, ['신품']);
-          const usedRaw = findCol(r, ['탈거품', '탈거', '중고']);
-          const totalRaw = findCol(r, ['수량', '재고', '총수량']);
+        let colItem = -1, colModel = -1, colTotal = -1, colNew = -1, colUsed = -1;
+        for (let c = 0; c < maxCols; c++) {
+          const headText = (String(topRow[c] || '') + ' ' + String(subRow[c] || '')).replace(/\s+/g, '');
+          if (headText.includes('품명')) colItem = c;
+          else if (headText.includes('모델')) colModel = c;
+          else if (headText.includes('신품')) colNew = c;
+          else if (headText.includes('탈거')) colUsed = c;
+          else if (headText.includes('현재재고') || headText.includes('총재고') || headText === '재고' || headText === '수량') colTotal = c;
+        }
 
-          const toNum = (v) => parseInt(String(v || '').replace(/[^0-9]/g, ''), 10) || 0;
-          const newQty = newRaw !== '' ? toNum(newRaw) : (usedRaw === '' ? toNum(totalRaw) : 0);
-          const usedQty = toNum(usedRaw);
+        if (colItem === -1) return;
+        const toNum = (v) => parseInt(String(v ?? '').replace(/[^0-9]/g, ''), 10) || 0;
+
+        for (let r = hIdx + 1; r < raw.length; r++) {
+          const row = raw[r];
+          if (!Array.isArray(row)) continue;
+          const itemName = String(row[colItem] || '').trim();
+          if (!itemName || itemName === '품명' || itemName === '신품' || itemName === '탈거품') continue;
+
+          const modelName = colModel !== -1 ? String(row[colModel] || '').trim() : '';
+          let newQty = colNew !== -1 ? toNum(row[colNew]) : 0;
+          let usedQty = colUsed !== -1 ? toNum(row[colUsed]) : 0;
+          const totalQty = colTotal !== -1 ? toNum(row[colTotal]) : 0;
+
+          // 신품·탈거품 칸이 비어있고 현재재고(총수량)만 적혀 있다면 신품 수량으로 자동 반영
+          if (newQty === 0 && usedQty === 0 && totalQty > 0) {
+            newQty = totalQty;
+          }
 
           const label = modelName ? itemName + ' (' + modelName + ')' : itemName;
           partMap.set(label, { option_type: 'part', option_value: label, new_qty: newQty, used_qty: usedQty });
-        });
+        }
       });
 
       if (partMap.size === 0) return alert('엑셀에서 [품명] 열을 찾지 못했습니다.');
       const rows = Array.from(partMap.values());
-      await supabase.from('master_options').upsert(rows, { onConflict: 'option_type,option_value' });
-      alert('완료! 총 ' + rows.length + '종의 부품(신품·탈거품 재고)이 동기화되었습니다.');
+      const { error } = await supabase.from('master_options').upsert(rows, { onConflict: 'option_type,option_value' });
+      if (error) return alert('저장 오류 (SQL 컬럼 추가 여부를 확인하세요): ' + error.message);
+
+      alert('완료! 총 ' + rows.length + '종의 부품 수량(신품·탈거품)이 정확히 반영되었습니다.');
       onDone();
     } catch (err) { alert('품명 엑셀 오류: ' + err.message); }
   };
