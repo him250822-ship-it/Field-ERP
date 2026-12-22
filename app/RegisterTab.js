@@ -2,11 +2,14 @@
 import React, { useState } from 'react';
 import { supabase } from './supabase';
 import PartsPicker from './PartsPicker';
+import UnitPicker from './UnitPicker';
 
 export default function RegisterTab({ sites, options, onSaved }) {
   const [eventDate, setEventDate] = useState(new Date().toISOString().split('T')[0]);
   const [siteSearch, setSiteSearch] = useState('');
   const [selectedSite, setSelectedSite] = useState('');
+  const [selectedUnits, setSelectedUnits] = useState([]);
+  const [manualUnit, setManualUnit] = useState('');
   const [autoModel, setAutoModel] = useState('');
   const [autoAddress, setAutoAddress] = useState('');
   const [selectedAttendees, setSelectedAttendees] = useState([]);
@@ -21,14 +24,14 @@ export default function RegisterTab({ sites, options, onSaved }) {
   const attendeeOptions = options.filter(o => o.option_type === 'attendee').map(o => o.option_value);
   const categoryOptions = options.filter(o => o.option_type === 'category').map(o => o.option_value);
   const partItems = options.filter(o => o.option_type === 'part');
+  const currentSiteObj = sites.find(s => s.site_name === selectedSite);
 
   const filteredSites = sites.filter(s =>
     s.site_name.toLowerCase().includes(siteSearch.toLowerCase()) || (s.address || '').toLowerCase().includes(siteSearch.toLowerCase())
   );
 
   function handleSiteChange(name) {
-    setSelectedSite(name);
-    setErrorMsg('');
+    setSelectedSite(name); setSelectedUnits([]); setManualUnit(''); setErrorMsg('');
     const found = sites.find(s => s.site_name === name);
     setAutoModel(found ? found.model || '' : '');
     setAutoAddress(found ? found.address || '' : '');
@@ -51,8 +54,6 @@ export default function RegisterTab({ sites, options, onSaved }) {
   async function handleSubmit(e) {
     e.preventDefault();
     setErrorMsg('');
-
-    // 필수 입력 4가지 항목 단계별 검사 및 안내 메시지
     const missing = [];
     if (!selectedSite) missing.push('• 현장명을 선택해주세요.');
     if (selectedAttendees.length === 0) missing.push('• 출장자를 1명 이상 선택해주세요.');
@@ -60,17 +61,17 @@ export default function RegisterTab({ sites, options, onSaved }) {
     if (!actionDetail.trim()) missing.push('• 상세 조치내용을 작성해주세요.');
 
     if (missing.length > 0) {
-      const msg = '필수 항목이 입력되지 않았습니다:\n' + missing.join('\n');
       setErrorMsg(missing.join(' / '));
-      return alert(msg);
+      return alert('필수 항목이 입력되지 않았습니다:\n' + missing.join('\n'));
     }
 
+    const finalUnitText = [...selectedUnits, manualUnit.trim()].filter(Boolean).join(', ');
     const pickedText = pickedParts.map(p => p.name + ' [' + p.partType + '] ' + p.qty + '개').join(', ');
     const finalPartsText = [pickedText, manualParts.trim()].filter(Boolean).join(', ');
 
     const { error } = await supabase.from('histories').insert([{
-      event_date: eventDate, site_name: selectedSite, model: autoModel, address: autoAddress,
-      attendees: selectedAttendees, headcount: selectedAttendees.length,
+      event_date: eventDate, site_name: selectedSite, unit_name: finalUnitText,
+      model: autoModel, address: autoAddress, attendees: selectedAttendees, headcount: selectedAttendees.length,
       category: selectedCategory, replaced_parts: finalPartsText, action_detail: actionDetail.trim()
     }]);
 
@@ -84,7 +85,7 @@ export default function RegisterTab({ sites, options, onSaved }) {
         }
       }
       alert('저장 및 ' + (pickedParts.length > 0 ? '신품/탈거품 재고 차감이 ' : '') + '완료되었습니다!');
-      setSiteSearch(''); setSelectedAttendees([]); setSelectedCategory(''); setPickedParts([]); setManualParts(''); setActionDetail('');
+      setSiteSearch(''); setSelectedUnits([]); setManualUnit(''); setSelectedAttendees([]); setSelectedCategory(''); setPickedParts([]); setManualParts(''); setActionDetail('');
       onSaved(true);
     } else alert('오류: ' + error.message);
   }
@@ -111,6 +112,9 @@ export default function RegisterTab({ sites, options, onSaved }) {
         filteredSites.map(s => React.createElement('option', { key: s.id, value: s.site_name }, `${s.site_name} (${s.service_type})`))
       )
     ),
+    selectedSite && React.createElement(UnitPicker, {
+      unitListText: currentSiteObj?.unit_list, selectedUnits, onChangeUnits: setSelectedUnits, manualUnit, onChangeManual: setManualUnit
+    }),
     React.createElement('div', { className: 'grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-lg border' },
       React.createElement('input', { type: 'text', value: autoModel, onChange: e => setAutoModel(e.target.value), placeholder: '제품 모델', className: 'border rounded p-2 text-sm bg-white' }),
       React.createElement('input', { type: 'text', value: autoAddress, onChange: e => setAutoAddress(e.target.value), placeholder: '현장 주소', className: 'border rounded p-2 text-sm bg-white' })
@@ -144,14 +148,9 @@ export default function RegisterTab({ sites, options, onSaved }) {
     React.createElement(PartsPicker, { partItems, selectedList: pickedParts, onChangeList: setPickedParts, manualText: manualParts, onChangeManual: setManualParts }),
     React.createElement('div', { className: 'space-y-1' },
       React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, '상세 조치내용', reqStar),
-      React.createElement('textarea', {
-        rows: 5, value: actionDetail, onChange: e => { setActionDetail(e.target.value); setErrorMsg(''); },
-        placeholder: '상세 조치내용을 입력하세요.', className: 'w-full border rounded-lg p-2.5 text-sm'
-      })
+      React.createElement('textarea', { rows: 5, value: actionDetail, onChange: e => { setActionDetail(e.target.value); setErrorMsg(''); }, placeholder: '상세 조치내용을 입력하세요.', className: 'w-full border rounded-lg p-2.5 text-sm' })
     ),
     React.createElement('button', { type: 'submit', className: 'w-full bg-blue-600 text-white font-bold py-3 rounded-xl' }, '이력 저장하기'),
-    errorMsg && React.createElement('p', {
-      className: 'text-xs font-bold text-red-600 bg-red-50 border border-red-200 p-3 rounded-xl text-center'
-    }, '⚠️ ' + errorMsg)
+    errorMsg && React.createElement('p', { className: 'text-xs font-bold text-red-600 bg-red-50 border border-red-200 p-3 rounded-xl text-center' }, '⚠️ ' + errorMsg)
   );
 }
