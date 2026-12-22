@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { exportHistoriesToExcel, importExcelFile, importPartsExcel, exportStockAuditExcel } from './ExcelHelper';
 import HistoryDetailModal from './HistoryDetailModal';
 
-export default function HistoriesTab({ mode, histories, options, onUploaded, isAdmin }) {
+export default function HistoriesTab({ mode, histories, sites, options, onUploaded, isAdmin }) {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
   const [startDate, setStartDate] = useState('');
@@ -131,6 +131,6 @@ export default function HistoriesTab({ mode, histories, options, onUploaded, isA
         )
       );
     }),
-    selected && React.createElement(HistoryDetailModal, { item: selected, options, onClose: () => setSelected(null), onSaved: onUploaded, isAdmin })
+        selected && React.createElement(HistoryDetailModal, { item: selected, sites, options, onClose: () => setSelected(null), onSaved: onUploaded, isAdmin })
   );
 }
