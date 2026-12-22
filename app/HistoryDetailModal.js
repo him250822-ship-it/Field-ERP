@@ -11,18 +11,16 @@ export default function HistoryDetailModal({ item, options, onClose, onSaved, is
   function extractPartTokens(rawText) {
     if (!rawText) return [];
     const tokens = [];
-    // ", " 단위로 분리하되 뒤에 [신품] 또는 [탈거품]이 붙은 항목만 정확히 추출
-    const chunks = rawText.split(/,\s*(?=[^,\[\]]+\[(?:신품|탈거품)\]\s*\d+개)/);
-    for (const chunk of chunks) {
-      const m = chunk.trim().match(/^(.+?)\s*\[(신품|탈거품)\]\s*(\d+)개$/);
-      if (m) {
-        tokens.push({
-          raw: chunk.trim(),
-          name: m[1].trim(),
-          partType: m[2],
-          qty: parseInt(m[3], 10) || 1
-        });
-      }
+    // 전체 글자에서 '부품명 [신품 또는 탈거품] 숫자개' 패턴을 직접 추출
+    const regex = /([^,]+?)\s*\[(신품|탈거품)\]\s*(\d+)\s*개/g;
+    let m;
+    while ((m = regex.exec(rawText)) !== null) {
+      tokens.push({
+        raw: m[0].trim(),
+        name: m[1].trim(),
+        partType: m[2],
+        qty: parseInt(m[3], 10) || 1
+      });
     }
     return tokens;
   }
