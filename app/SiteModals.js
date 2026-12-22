@@ -1,11 +1,21 @@
 'use client';
 import React, { useState } from 'react';
 import { supabase } from './supabase';
+import HistoryDetailModal from './HistoryDetailModal';
+import NewSiteModal from './NewSiteModal';
 
-export function SiteDetailView({ site, histories, onBack, onDelete, onRefresh, isAdmin }) {
+export { NewSiteModal };
+
+export function SiteDetailView({ site, histories, options, onBack, onDelete, onRefresh, isAdmin }) {
   const [isEditing, setIsEditing] = useState(false);
   const [form, setForm] = useState({ ...site });
+  const [selectedHist, setSelectedHist] = useState(null);
+  const [yearFilter, setYearFilter] = useState('전체');
+
   const siteHistories = histories.filter(h => h.site_name === site.site_name);
+  const years = Array.from(new Set(siteHistories.map(h => (h.event_date || '').slice(0, 4)).filter(Boolean))).sort((a, b) => b.localeCompare(a));
+  const visibleHist = yearFilter === '전체' ? siteHistories : siteHistories.filter(h => (h.event_date || '').startsWith(yearFilter));
+  const partsUsedCount = siteHistories.filter(h => h.replaced_parts && h.replaced_parts.trim() !== '').length;
 
   async function handleUpdate(e) {
     e.preventDefault();
@@ -29,8 +39,7 @@ export function SiteDetailView({ site, histories, onBack, onDelete, onRefresh, i
       ? React.createElement('form', { onSubmit: handleUpdate, className: 'bg-slate-50 p-4 rounded-xl border space-y-2.5' },
           React.createElement('div', { className: 'grid grid-cols-2 gap-2' },
             React.createElement('select', { value: form.service_type || '무상', onChange: e => setForm({ ...form, service_type: e.target.value }), className: 'border rounded p-2 text-sm bg-white' },
-              React.createElement('option', { value: '무상' }, '무상 사이트'),
-              React.createElement('option', { value: '유상' }, '유상 사이트')
+              React.createElement('option', { value: '무상' }, '무상 사이트'), React.createElement('option', { value: '유상' }, '유상 사이트')
             ),
             React.createElement('input', { type: 'text', placeholder: '제품 모델', value: form.model || '', onChange: e => setForm({ ...form, model: e.target.value }), className: 'border rounded p-2 text-sm bg-white' })
           ),
@@ -39,7 +48,7 @@ export function SiteDetailView({ site, histories, onBack, onDelete, onRefresh, i
           React.createElement('input', { type: 'text', placeholder: '교체상황', value: form.replacement_status || '', onChange: e => setForm({ ...form, replacement_status: e.target.value }), className: 'w-full border rounded p-2 text-sm bg-white' }),
           React.createElement('button', { type: 'submit', className: 'w-full bg-blue-600 text-white py-2.5 rounded-lg text-sm font-bold' }, '수정 저장')
         )
-      : React.createElement('div', { className: 'border-b pb-3 space-y-1' },
+      : React.createElement('div', { className: 'border-b pb-3 space-y-1.5' },
           React.createElement('div', { className: 'flex justify-between items-center' },
             React.createElement('h2', { className: 'text-lg font-bold' }, site.site_name),
             React.createElement('span', { className: 'text-xs px-2.5 py-1 rounded font-bold bg-blue-100 text-blue-800' }, site.service_type)
@@ -48,44 +57,36 @@ export function SiteDetailView({ site, histories, onBack, onDelete, onRefresh, i
           React.createElement('p', { className: 'text-xs text-slate-700 font-medium' }, '주소: ' + (site.address || '미등록')),
           site.note && React.createElement('p', { className: 'text-xs text-indigo-600' }, '이메일/비고: ' + site.note)
         ),
-    React.createElement('h3', { className: 'font-bold text-sm' }, '누적 이력 (' + siteHistories.length + '건)'),
-    React.createElement('div', { className: 'space-y-2' },
-      siteHistories.map((h, i) => React.createElement('div', { key: h.id || i, className: 'p-3 bg-slate-50 rounded-lg border text-xs space-y-1' },
-        React.createElement('div', { className: 'flex justify-between font-bold' },
-          React.createElement('span', { className: 'text-blue-700' }, h.event_date + ' · ' + (h.category || '점검')),
-          React.createElement('span', null, (h.attendees || []).join(', '))
+    React.createElement('div', { className: 'grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border text-center' },
+      React.createElement('div', null, React.createElement('p', { className: 'text-[10px] text-slate-400' }, '누적 방문'), React.createElement('p', { className: 'text-sm font-extrabold text-blue-700' }, siteHistories.length + '회')),
+      React.createElement('div', null, React.createElement('p', { className: 'text-[10px] text-slate-400' }, '자재 교체'), React.createElement('p', { className: 'text-sm font-extrabold text-amber-600' }, partsUsedCount + '건')),
+      React.createElement('div', null, React.createElement('p', { className: 'text-[10px] text-slate-400' }, '최근 방문'), React.createElement('p', { className: 'text-xs font-bold text-slate-700 mt-0.5' }, siteHistories[0]?.event_date || '-'))
+    ),
+    years.length > 0 && React.createElement('div', { className: 'flex flex-wrap gap-1.5 items-center' },
+      ['전체', ...years].map(yr => React.createElement('button', {
+        key: yr, type: 'button', onClick: () => setYearFilter(yr),
+        className: 'px-3 py-1 rounded-full text-xs font-bold border ' + (yearFilter === yr ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-600')
+      }, yr === '전체' ? '전체 (' + siteHistories.length + ')' : yr + '년'))
+    ),
+    visibleHist.length === 0
+      ? React.createElement('p', { className: 'text-xs text-slate-400 py-6 text-center bg-slate-50 rounded-xl' }, '등록된 이력이 없습니다.')
+      : React.createElement('div', { className: 'relative pl-4 border-l-2 border-blue-200 space-y-2.5 ml-1' },
+          visibleHist.map((h, i) => React.createElement('div', {
+            key: h.id || i, onClick: () => setSelectedHist(h),
+            className: 'relative bg-slate-50 hover:bg-blue-50/70 p-3 rounded-xl border cursor-pointer transition-colors'
+          },
+            React.createElement('span', { className: 'absolute -left-[21px] top-4 w-2.5 h-2.5 rounded-full bg-blue-600 ring-4 ring-white' }),
+            React.createElement('div', { className: 'flex justify-between items-center gap-2 mb-1' },
+              React.createElement('div', { className: 'flex items-center gap-1.5 min-w-0' },
+                React.createElement('span', { className: 'text-xs font-extrabold text-blue-700 shrink-0' }, h.event_date),
+                h.category && React.createElement('span', { className: 'text-[11px] bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded font-semibold shrink-0' }, h.category)
+              ),
+              React.createElement('span', { className: 'text-[11px] text-blue-600 font-bold shrink-0' }, '상세보기 ›')
+            ),
+            h.replaced_parts && React.createElement('p', { className: 'text-[11px] text-amber-700 font-semibold truncate mb-0.5' }, '🔧 ' + h.replaced_parts),
+            React.createElement('p', { className: 'text-xs text-slate-600 line-clamp-1' }, h.action_detail || '내용 없음')
+          ))
         ),
-        React.createElement('p', { className: 'whitespace-pre-line text-slate-700' }, h.action_detail || '')
-      ))
-    )
-  );
-}
-
-export function NewSiteModal({ onClose, onSaved }) {
-  const [form, setForm] = useState({ site_name: '', region: '', address: '', model: '', service_type: '무상', replacement_status: '정상가동', note: '' });
-  async function handleSave(e) {
-    e.preventDefault();
-    const { error } = await supabase.from('sites').insert([form]);
-    if (!error) { alert('등록되었습니다!'); onSaved(); onClose(); }
-    else alert('오류: ' + error.message);
-  }
-  return React.createElement('div', { className: 'fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50' },
-    React.createElement('form', { onSubmit: handleSave, className: 'bg-white rounded-xl p-5 w-full max-w-md space-y-2.5' },
-      React.createElement('h3', { className: 'font-bold text-base' }, '신규 현장 등록'),
-      React.createElement('input', { type: 'text', placeholder: '현장명 (필수)', value: form.site_name, onChange: e => setForm({ ...form, site_name: e.target.value }), className: 'w-full border rounded p-2 text-sm', required: true }),
-      React.createElement('input', { type: 'text', placeholder: '현장 주소', value: form.address, onChange: e => setForm({ ...form, address: e.target.value }), className: 'w-full border rounded p-2 text-sm' }),
-      React.createElement('input', { type: 'text', placeholder: '이메일 / 비고', value: form.note, onChange: e => setForm({ ...form, note: e.target.value }), className: 'w-full border rounded p-2 text-sm' }),
-      React.createElement('div', { className: 'grid grid-cols-2 gap-2' },
-        React.createElement('select', { value: form.service_type, onChange: e => setForm({ ...form, service_type: e.target.value }), className: 'border rounded p-2 text-sm' },
-          React.createElement('option', { value: '무상' }, '무상'),
-          React.createElement('option', { value: '유상' }, '유상')
-        ),
-        React.createElement('input', { type: 'text', placeholder: '제품 모델', value: form.model, onChange: e => setForm({ ...form, model: e.target.value }), className: 'border rounded p-2 text-sm' })
-      ),
-      React.createElement('div', { className: 'flex gap-2 pt-2' },
-        React.createElement('button', { type: 'button', onClick: onClose, className: 'flex-1 border py-2 rounded-lg text-sm' }, '취소'),
-        React.createElement('button', { type: 'submit', className: 'flex-1 bg-blue-600 text-white py-2 rounded-lg text-sm font-bold' }, '등록')
-      )
-    )
+    selectedHist && React.createElement(HistoryDetailModal, { item: selectedHist, options, onClose: () => setSelectedHist(null), onSaved: onRefresh, isAdmin })
   );
 }
