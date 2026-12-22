@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { exportHistoriesToExcel, importExcelFile } from './ExcelHelper';
 import HistoryDetailModal from './HistoryDetailModal';
 
-export default function HistoriesTab({ mode, histories, onUploaded }) {
+export default function HistoriesTab({ mode, histories, onUploaded, isAdmin }) {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
   const [startDate, setStartDate] = useState('');
@@ -11,14 +11,18 @@ export default function HistoriesTab({ mode, histories, onUploaded }) {
 
   if (mode === 'upload') {
     return React.createElement('div', { className: 'space-y-4' },
-      React.createElement('div', { className: 'bg-white p-6 rounded-xl border text-center space-y-3' },
-        React.createElement('h2', { className: 'font-bold text-base' }, '기존 엑셀 파일(.xlsx) 전체 시트 자동 업로드'),
-        React.createElement('p', { className: 'text-xs text-slate-500' }, '모든 시트(탭)의 현장과 이력을 자동으로 찾아 한 번에 등록합니다.'),
-        React.createElement('label', { className: 'inline-block bg-blue-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold cursor-pointer' },
-          '엑셀 파일 선택하기',
-          React.createElement('input', { type: 'file', onChange: e => { if (e.target.files[0]) { importExcelFile(e.target.files[0], onUploaded); e.target.value = ''; } }, className: 'hidden' })
-        )
-      ),
+      isAdmin
+        ? React.createElement('div', { className: 'bg-white p-6 rounded-xl border text-center space-y-3' },
+            React.createElement('h2', { className: 'font-bold text-base' }, '기존 엑셀 파일(.xlsx) 전체 시트 자동 업로드'),
+            React.createElement('p', { className: 'text-xs text-slate-500' }, '관리자 전용: 모든 시트의 현장과 이력을 자동으로 찾아 등록합니다.'),
+            React.createElement('label', { className: 'inline-block bg-blue-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold cursor-pointer' },
+              '엑셀 파일 선택하기',
+              React.createElement('input', { type: 'file', onChange: e => { if (e.target.files[0]) { importExcelFile(e.target.files[0], onUploaded); e.target.value = ''; } }, className: 'hidden' })
+            )
+          )
+        : React.createElement('div', { className: 'bg-slate-100 p-4 rounded-xl border text-center text-xs text-slate-500' },
+            '🔒 엑셀 일괄 업로드는 데이터 충돌 방지를 위해 상단 [관리자모드] 잠금 해제 후 이용 가능합니다.'
+          ),
       React.createElement('div', { className: 'bg-white p-6 rounded-xl border text-center space-y-3' },
         React.createElement('h2', { className: 'font-bold text-base text-emerald-700' }, '핵심 항목 엑셀 내려받기'),
         React.createElement('p', { className: 'text-xs text-slate-500' }, '날짜, 현장명, 인원, 소모자재, 이력내용 5가지 핵심 항목만 엑셀로 저장합니다.'),
@@ -70,6 +74,6 @@ export default function HistoriesTab({ mode, histories, onUploaded }) {
       React.createElement('p', { className: 'text-xs text-slate-700 line-clamp-2 bg-slate-50 p-2 rounded-lg' }, h.action_detail || '상세 내용 없음'),
       React.createElement('p', { className: 'text-xs text-blue-600 font-medium text-right' }, '눌러서 상세보기 / 수정 →')
     )),
-    selected && React.createElement(HistoryDetailModal, { item: selected, onClose: () => setSelected(null), onSaved: onUploaded })
+    selected && React.createElement(HistoryDetailModal, { item: selected, onClose: () => setSelected(null), onSaved: onUploaded, isAdmin })
   );
 }
