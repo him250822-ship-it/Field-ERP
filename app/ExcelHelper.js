@@ -230,11 +230,11 @@ export function importPartsExcel(file, onDone) {
         const ws = wb.Sheets[sheetName];
         const raw = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
 
-        // '품명'과 '신품'(또는 '현재 재고')이 함께 있는 진짜 현재재고 시트의 제목 줄만 찾기
+        // '품명'과 '현재재고'(또는 '탈거품')가 함께 있는 진짜 현재재고 시트만 찾기 ('신품번' 제외!)
         const hIdx = raw.findIndex(r =>
           Array.isArray(r) &&
           r.some(c => String(c).replace(/\s+/g, '').includes('품명')) &&
-          r.some(c => /신품|탈거|현재재고/.test(String(c).replace(/\s+/g, '')))
+          r.some(c => /탈거|현재재고/.test(String(c).replace(/\s+/g, '')))
         );
         if (hIdx === -1) return;
 
@@ -245,14 +245,14 @@ export function importPartsExcel(file, onDone) {
           const h = String(cell || '').replace(/\s+/g, '');
           if (h === '품명' || (h.includes('품명') && colItem === -1)) colItem = c;
           else if (h.includes('모델')) colModel = c;
-          else if (h === '신품' || h.includes('신품')) colNew = c;
-          else if (h.includes('탈거')) colUsed = c;
+          else if (h === '신품') colNew = c;
+          else if (h === '탈거')) colUsed = c;
           else if (h.includes('현재재고')) colTotal = c;
         });
 
         if (colItem === -1) return;
         const toNum = (v) => {
-          const m = String(v ?? '').replace(/,/g, '').match(/-?\d+/);
+          const m = String(v ?? '').replace(/,/g, '').match(/^-?\d+$/);
           return m ? Math.max(0, parseInt(m[0], 10)) : 0;
         };
 
@@ -267,7 +267,6 @@ export function importPartsExcel(file, onDone) {
           let usedQty = colUsed !== -1 ? toNum(row[colUsed]) : 0;
           const totalQty = colTotal !== -1 ? toNum(row[colTotal]) : 0;
 
-          // 신품·탈거품 칸이 비어있고 현재 재고 숫자만 있는 경우(예: 1M GEN2 등) 신품 수량으로 반영
           if (newQty === 0 && usedQty === 0 && totalQty > 0) {
             newQty = totalQty;
           }
@@ -283,7 +282,7 @@ export function importPartsExcel(file, onDone) {
         }
       });
 
-      if (partMap.size === 0) return alert('엑셀에서 [품명]과 [현재 재고/신품/탈거품] 열이 있는 시트를 찾지 못했습니다.');
+      if (partMap.size === 0) return alert('엑셀에서 [품명]과 [현재 재고/신품/탈거품] 시트를 찾지 못했습니다.');
       const rows = Array.from(partMap.values());
       const { error } = await supabase.from('master_options').upsert(rows, { onConflict: 'option_type,option_value' });
       if (error) return alert('저장 오류: ' + error.message);
