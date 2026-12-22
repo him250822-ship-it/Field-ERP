@@ -4,6 +4,7 @@ import { supabase } from './supabase';
 
 export default function RegisterTab({ sites, options, onSaved }) {
   const [eventDate, setEventDate] = useState(new Date().toISOString().split('T')[0]);
+  const [siteSearch, setSiteSearch] = useState('');
   const [selectedSite, setSelectedSite] = useState('');
   const [autoModel, setAutoModel] = useState('');
   const [autoAddress, setAutoAddress] = useState('');
@@ -17,11 +18,27 @@ export default function RegisterTab({ sites, options, onSaved }) {
   const attendeeOptions = options.filter(o => o.option_type === 'attendee').map(o => o.option_value);
   const categoryOptions = options.filter(o => o.option_type === 'category').map(o => o.option_value);
 
+  const filteredSites = sites.filter(s =>
+    s.site_name.toLowerCase().includes(siteSearch.toLowerCase()) ||
+    (s.address || '').toLowerCase().includes(siteSearch.toLowerCase())
+  );
+
   function handleSiteChange(name) {
     setSelectedSite(name);
     const found = sites.find(s => s.site_name === name);
     setAutoModel(found ? found.model || '' : '');
     setAutoAddress(found ? found.address || '' : '');
+  }
+
+  function handleSiteSearch(keyword) {
+    setSiteSearch(keyword);
+    const matches = sites.filter(s =>
+      s.site_name.toLowerCase().includes(keyword.toLowerCase()) ||
+      (s.address || '').toLowerCase().includes(keyword.toLowerCase())
+    );
+    if (keyword.trim() !== '' && matches.length === 1) {
+      handleSiteChange(matches[0].site_name);
+    }
   }
 
   function toggleAttendee(name) {
@@ -44,7 +61,7 @@ export default function RegisterTab({ sites, options, onSaved }) {
     }]);
     if (!error) {
       alert('저장되었습니다!');
-      setSelectedAttendees([]); setReplacedParts(''); setActionDetail('');
+      setSiteSearch(''); setSelectedAttendees([]); setReplacedParts(''); setActionDetail('');
       onSaved(true);
     } else alert('오류: ' + error.message);
   }
@@ -55,11 +72,16 @@ export default function RegisterTab({ sites, options, onSaved }) {
       React.createElement('p', { className: 'text-xs font-semibold text-slate-600 mb-1' }, '발생일자'),
       React.createElement('input', { type: 'date', value: eventDate, onChange: e => setEventDate(e.target.value), className: 'w-full border rounded-lg p-2.5 text-sm', required: true })
     ),
-    React.createElement('div', null,
-      React.createElement('p', { className: 'text-xs font-semibold text-slate-600 mb-1' }, '현장명 선택 (모델/주소 자동입력)'),
+    React.createElement('div', { className: 'space-y-1.5' },
+      React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, '현장명 검색 및 선택 (검색 결과 ' + filteredSites.length + '곳)'),
+      React.createElement('input', {
+        type: 'text', value: siteSearch, onChange: e => handleSiteSearch(e.target.value),
+        placeholder: '🔍 현장명 또는 지역 입력 (예: 당진, 경주)...',
+        className: 'w-full border border-blue-200 bg-blue-50/40 rounded-lg p-2.5 text-sm'
+      }),
       React.createElement('select', { value: selectedSite, onChange: e => handleSiteChange(e.target.value), className: 'w-full border rounded-lg p-2.5 text-sm bg-white', required: true },
-        React.createElement('option', { value: '' }, '-- 현장을 선택하세요 --'),
-        sites.map(s => React.createElement('option', { key: s.id, value: s.site_name }, `${s.site_name} (${s.service_type})`))
+        React.createElement('option', { value: '' }, '-- 검색된 현장 중 선택하세요 --'),
+        filteredSites.map(s => React.createElement('option', { key: s.id, value: s.site_name }, `${s.site_name} (${s.service_type})`))
       )
     ),
     React.createElement('div', { className: 'grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-lg border' },
