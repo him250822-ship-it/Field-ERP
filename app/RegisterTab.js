@@ -113,7 +113,9 @@ export default function RegisterTab({ sites, options, onSaved }) {
       )
     ),
     selectedSite && React.createElement(UnitPicker, {
-      unitListText: currentSiteObj?.unit_list, selectedUnits, onChangeUnits: setSelectedUnits, manualUnit, onChangeManual: setManualUnit
+      siteName: selectedSite, unitListText: currentSiteObj?.unit_list,
+      selectedUnits, onChangeUnits: setSelectedUnits, manualUnit, onChangeManual: setManualUnit,
+      onUnitSaved: () => onSaved(false)
     }),
     React.createElement('div', { className: 'grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-lg border' },
       React.createElement('input', { type: 'text', value: autoModel, onChange: e => setAutoModel(e.target.value), placeholder: '제품 모델', className: 'border rounded p-2 text-sm bg-white' }),
