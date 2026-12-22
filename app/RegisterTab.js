@@ -4,7 +4,7 @@ import { supabase } from './supabase';
 import PartsPicker from './PartsPicker';
 import UnitPicker from './UnitPicker';
 
-export default function RegisterTab({ sites, options, onSaved }) {
+export default function RegisterTab({ sites, options, onSaved, isAdmin }) {
   const [eventDate, setEventDate] = useState(new Date().toISOString().split('T')[0]);
   const [siteSearch, setSiteSearch] = useState('');
   const [selectedSite, setSelectedSite] = useState('');
@@ -103,20 +103,13 @@ export default function RegisterTab({ sites, options, onSaved }) {
     ),
     React.createElement('div', { className: 'space-y-1.5' },
       React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, '현장명 검색 및 선택 (' + filteredSites.length + '곳)', reqStar),
-      React.createElement('input', {
-        type: 'text', value: siteSearch, onChange: e => handleSiteSearch(e.target.value),
-        placeholder: '🔍 현장명 또는 지역 입력...', className: 'w-full border border-blue-200 bg-blue-50/40 rounded-lg p-2.5 text-sm'
-      }),
+      React.createElement('input', { type: 'text', value: siteSearch, onChange: e => handleSiteSearch(e.target.value), placeholder: '🔍 현장명 또는 지역 입력...', className: 'w-full border border-blue-200 bg-blue-50/40 rounded-lg p-2.5 text-sm' }),
       React.createElement('select', { value: selectedSite, onChange: e => handleSiteChange(e.target.value), className: 'w-full border rounded-lg p-2.5 text-sm bg-white' },
         React.createElement('option', { value: '' }, '-- 검색된 현장 중 선택하세요 --'),
         filteredSites.map(s => React.createElement('option', { key: s.id, value: s.site_name }, `${s.site_name} (${s.service_type})`))
       )
     ),
-    selectedSite && React.createElement(UnitPicker, {
-      siteName: selectedSite, unitListText: currentSiteObj?.unit_list,
-      selectedUnits, onChangeUnits: setSelectedUnits, manualUnit, onChangeManual: setManualUnit,
-      onUnitSaved: () => onSaved(false)
-    }),
+    selectedSite && React.createElement(UnitPicker, { siteName: selectedSite, unitListText: currentSiteObj?.unit_list, selectedUnits, onChangeUnits: setSelectedUnits, manualUnit, onChangeManual: setManualUnit, onUnitSaved: () => onSaved(false), isAdmin }),
     React.createElement('div', { className: 'grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-lg border' },
       React.createElement('input', { type: 'text', value: autoModel, onChange: e => setAutoModel(e.target.value), placeholder: '제품 모델', className: 'border rounded p-2 text-sm bg-white' }),
       React.createElement('input', { type: 'text', value: autoAddress, onChange: e => setAutoAddress(e.target.value), placeholder: '현장 주소', className: 'border rounded p-2 text-sm bg-white' })
@@ -124,10 +117,7 @@ export default function RegisterTab({ sites, options, onSaved }) {
     React.createElement('div', { className: 'space-y-2' },
       React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, `출장자 선택 (${selectedAttendees.length}명)`, reqStar),
       React.createElement('div', { className: 'flex flex-wrap gap-2' },
-        attendeeOptions.map(n => React.createElement('button', {
-          type: 'button', key: n, onClick: () => { setErrorMsg(''); setSelectedAttendees(p => p.includes(n) ? p.filter(i => i !== n) : [...p, n]); },
-          className: `px-3 py-1.5 rounded-full text-xs border ${selectedAttendees.includes(n) ? 'bg-blue-600 text-white' : 'bg-white'}`
-        }, n))
+        attendeeOptions.map(n => React.createElement('button', { type: 'button', key: n, onClick: () => { setErrorMsg(''); setSelectedAttendees(p => p.includes(n) ? p.filter(i => i !== n) : [...p, n]); }, className: `px-3 py-1.5 rounded-full text-xs border ${selectedAttendees.includes(n) ? 'bg-blue-600 text-white' : 'bg-white'}` }, n))
       ),
       React.createElement('div', { className: 'flex gap-2' },
         React.createElement('input', { type: 'text', value: newAttendee, onChange: e => setNewAttendee(e.target.value), placeholder: '새 출장자 이름 추가', className: 'border rounded-lg px-3 py-1.5 text-xs flex-1' }),
@@ -137,10 +127,7 @@ export default function RegisterTab({ sites, options, onSaved }) {
     React.createElement('div', { className: 'space-y-2' },
       React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, '서비스건 / 고장 카테고리', reqStar),
       React.createElement('div', { className: 'flex flex-wrap gap-2' },
-        categoryOptions.map(c => React.createElement('button', {
-          type: 'button', key: c, onClick: () => { setErrorMsg(''); setSelectedCategory(c); },
-          className: `px-3 py-1.5 rounded-lg text-xs border ${selectedCategory === c ? 'bg-indigo-600 text-white' : 'bg-white'}`
-        }, c))
+        categoryOptions.map(c => React.createElement('button', { type: 'button', key: c, onClick: () => { setErrorMsg(''); setSelectedCategory(c); }, className: `px-3 py-1.5 rounded-lg text-xs border ${selectedCategory === c ? 'bg-indigo-600 text-white' : 'bg-white'}` }, c))
       ),
       React.createElement('div', { className: 'flex gap-2' },
         React.createElement('input', { type: 'text', value: newCategory, onChange: e => setNewCategory(e.target.value), placeholder: '새 고장 카테고리 추가', className: 'border rounded-lg px-3 py-1.5 text-xs flex-1' }),
