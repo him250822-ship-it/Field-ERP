@@ -12,7 +12,7 @@ export default function Home() {
   const [options, setOptions] = useState([]);
   const [isAdmin, setIsAdmin] = useState(false);
 
-  const ADMIN_PW = '1234';
+  const ADMIN_PW = '2059';
 
   async function loadAll() {
     const [s, h, o] = await Promise.all([
