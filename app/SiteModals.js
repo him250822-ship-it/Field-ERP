@@ -21,7 +21,8 @@ export function SiteDetailView({ site, histories, options, onBack, onDelete, onR
     e.preventDefault();
     const { error } = await supabase.from('sites').update({
       region: form.region, address: form.address, model: form.model,
-      service_type: form.service_type, replacement_status: form.replacement_status, note: form.note
+      service_type: form.service_type, replacement_status: form.replacement_status,
+      note: form.note, unit_list: form.unit_list
     }).eq('site_name', site.site_name);
     if (!error) { alert('수정되었습니다!'); setIsEditing(false); onRefresh(); }
     else alert('오류: ' + error.message);
@@ -43,6 +44,7 @@ export function SiteDetailView({ site, histories, options, onBack, onDelete, onR
             ),
             React.createElement('input', { type: 'text', placeholder: '제품 모델', value: form.model || '', onChange: e => setForm({ ...form, model: e.target.value }), className: 'border rounded p-2 text-sm bg-white' })
           ),
+          React.createElement('input', { type: 'text', placeholder: '구역/PCS 호기 목록 (쉼표 구분: 1호기, 2호기, 3호기)', value: form.unit_list || '', onChange: e => setForm({ ...form, unit_list: e.target.value }), className: 'w-full border border-blue-200 rounded p-2 text-sm bg-white' }),
           React.createElement('input', { type: 'text', placeholder: '현장 주소', value: form.address || '', onChange: e => setForm({ ...form, address: e.target.value }), className: 'w-full border rounded p-2 text-sm bg-white' }),
           React.createElement('input', { type: 'text', placeholder: '담당자 이메일 / 비고', value: form.note || '', onChange: e => setForm({ ...form, note: e.target.value }), className: 'w-full border rounded p-2 text-sm bg-white' }),
           React.createElement('input', { type: 'text', placeholder: '교체상황', value: form.replacement_status || '', onChange: e => setForm({ ...form, replacement_status: e.target.value }), className: 'w-full border rounded p-2 text-sm bg-white' }),
@@ -54,6 +56,7 @@ export function SiteDetailView({ site, histories, options, onBack, onDelete, onR
             React.createElement('span', { className: 'text-xs px-2.5 py-1 rounded font-bold bg-blue-100 text-blue-800' }, site.service_type)
           ),
           React.createElement('p', { className: 'text-xs text-slate-600' }, '모델: ' + (site.model || '-') + ' | 상태: ' + (site.replacement_status || '정상가동')),
+          site.unit_list && React.createElement('p', { className: 'text-xs text-blue-700 font-semibold' }, '등록 호기: ' + site.unit_list),
           React.createElement('p', { className: 'text-xs text-slate-700 font-medium' }, '주소: ' + (site.address || '미등록')),
           site.note && React.createElement('p', { className: 'text-xs text-indigo-600' }, '이메일/비고: ' + site.note)
         ),
@@ -77,8 +80,9 @@ export function SiteDetailView({ site, histories, options, onBack, onDelete, onR
           },
             React.createElement('span', { className: 'absolute -left-[21px] top-4 w-2.5 h-2.5 rounded-full bg-blue-600 ring-4 ring-white' }),
             React.createElement('div', { className: 'flex justify-between items-center gap-2 mb-1' },
-              React.createElement('div', { className: 'flex items-center gap-1.5 min-w-0' },
+              React.createElement('div', { className: 'flex items-center gap-1.5 min-w-0 flex-wrap' },
                 React.createElement('span', { className: 'text-xs font-extrabold text-blue-700 shrink-0' }, h.event_date),
+                h.unit_name && React.createElement('span', { className: 'text-[11px] bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded font-bold shrink-0' }, h.unit_name),
                 h.category && React.createElement('span', { className: 'text-[11px] bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded font-semibold shrink-0' }, h.category)
               ),
               React.createElement('span', { className: 'text-[11px] text-blue-600 font-bold shrink-0' }, '상세보기 ›')
