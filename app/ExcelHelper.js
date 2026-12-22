@@ -216,3 +216,46 @@ export function importPartsExcel(file, onDone) {
   };
   reader.readAsArrayBuffer(file);
 }
+
+
+export function importPartsExcel(file, onDone) {
+  const reader = new FileReader();
+  reader.onload = async (evt) => {
+    try {
+      const data = new Uint8Array(evt.target.result);
+      const wb = XLSX.read(data, { type: 'array' });
+      const partMap = new Map();
+
+      wb.SheetNames.forEach(sheetName => {
+        const ws = wb.Sheets[sheetName];
+        const raw = XLSX.utils.sheet_to_json(ws, { header: 1 });
+        const hIdx = raw.findIndex(r => Array.isArray(r) && r.some(c => String(c).includes('품명') || String(c).includes('모델')));
+        if (hIdx === -1) return;
+
+        XLSX.utils.sheet_to_json(ws, { range: hIdx }).forEach(r => {
+          const itemName = findCol(r, ['품명']);
+          const modelName = findCol(r, ['모델명', '모델']);
+          if (!itemName || itemName === '품명') return;
+
+          const newRaw = findCol(r, ['신품']);
+          const usedRaw = findCol(r, ['탈거품', '탈거', '중고']);
+          const totalRaw = findCol(r, ['수량', '재고', '총수량']);
+
+          const toNum = (v) => parseInt(String(v || '').replace(/[^0-9]/g, ''), 10) || 0;
+          const newQty = newRaw !== '' ? toNum(newRaw) : (usedRaw === '' ? toNum(totalRaw) : 0);
+          const usedQty = toNum(usedRaw);
+
+          const label = modelName ? itemName + ' (' + modelName + ')' : itemName;
+          partMap.set(label, { option_type: 'part', option_value: label, new_qty: newQty, used_qty: usedQty });
+        });
+      });
+
+      if (partMap.size === 0) return alert('엑셀에서 [품명] 열을 찾지 못했습니다.');
+      const rows = Array.from(partMap.values());
+      await supabase.from('master_options').upsert(rows, { onConflict: 'option_type,option_value' });
+      alert('완료! 총 ' + rows.length + '종의 부품(신품·탈거품 재고)이 동기화되었습니다.');
+      onDone();
+    } catch (err) { alert('품명 엑셀 오류: ' + err.message); }
+  };
+  reader.readAsArrayBuffer(file);
+}
