@@ -1,62 +1,83 @@
 'use client';
 import React, { useState } from 'react';
 
-export default function PartsPicker({ partOptions, value, onChange }) {
+export default function PartsPicker({ partItems, selectedList, onChangeList, manualText, onChangeManual }) {
   const [search, setSearch] = useState('');
-  const [selectedPart, setSelectedPart] = useState('');
+  const [selectedName, setSelectedName] = useState('');
+  const [partType, setPartType] = useState('신품');
   const [qty, setQty] = useState(1);
 
-  const filtered = partOptions.filter(p => p.toLowerCase().includes(search.toLowerCase()));
+  const filtered = partItems.filter(p => p.option_value.toLowerCase().includes(search.toLowerCase()));
 
   function handleSearch(text) {
     setSearch(text);
-    const matches = partOptions.filter(p => p.toLowerCase().includes(text.toLowerCase()));
-    if (text.trim() !== '' && matches.length === 1) {
-      setSelectedPart(matches[0]);
-    }
+    const matches = partItems.filter(p => p.option_value.toLowerCase().includes(text.toLowerCase()));
+    if (text.trim() !== '' && matches.length === 1) setSelectedName(matches[0].option_value);
   }
 
-  function addPartItem() {
-    const target = selectedPart || search.trim();
+  function handleAdd() {
+    const target = selectedName || search.trim();
     if (!target) return alert('부품명을 선택하거나 입력하세요.');
-    const entry = target + ' ' + qty + '개';
-    const nextVal = value ? value + ', ' + entry : entry;
-    onChange(nextVal);
-    setSearch('');
-    setSelectedPart('');
-    setQty(1);
+    const found = partItems.find(p => p.option_value === target);
+    const nextList = [...selectedList, {
+      id: found?.id || null, name: target, partType, qty,
+      prevNew: found?.new_qty ?? 0, prevUsed: found?.used_qty ?? 0, isRegistered: !!found
+    }];
+    onChangeList(nextList);
+    setSearch(''); setSelectedName(''); setQty(1);
   }
 
   return React.createElement('div', { className: 'bg-slate-50 p-3 rounded-xl border space-y-2' },
-    React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, '교체 부품 / 소모자재 선택 (' + partOptions.length + '종 등록됨)'),
-    partOptions.length > 0 && React.createElement('div', { className: 'space-y-1.5' },
+    React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, '교체 부품 / 소모자재 선택 (신품·탈거품 자동 차감)'),
+    React.createElement('input', {
+      type: 'text', value: search, onChange: e => handleSearch(e.target.value),
+      placeholder: '🔍 품명 또는 모델명 검색...', className: 'w-full border rounded-lg px-2.5 py-1.5 text-xs bg-white'
+    }),
+    React.createElement('select', {
+      value: selectedName, onChange: e => setSelectedName(e.target.value),
+      className: 'w-full border rounded-lg px-2 py-1.5 text-xs bg-white'
+    },
+      React.createElement('option', { value: '' }, '-- 부품 선택 (' + filtered.length + '종) --'),
+      filtered.map(p => {
+        const n = p.new_qty ?? 0;
+        const u = p.used_qty ?? 0;
+        return React.createElement('option', { key: p.id, value: p.option_value },
+          p.option_value + ' [총 ' + (n + u) + '개 | 신품:' + n + ', 탈거:' + u + ']'
+        );
+      })
+    ),
+    React.createElement('div', { className: 'flex items-center gap-1.5' },
+      React.createElement('button', {
+        type: 'button', onClick: () => setPartType('신품'),
+        className: 'px-3 py-1.5 rounded-lg text-xs font-bold border ' + (partType === '신품' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-600')
+      }, '신품'),
+      React.createElement('button', {
+        type: 'button', onClick: () => setPartType('탈거품'),
+        className: 'px-3 py-1.5 rounded-lg text-xs font-bold border ' + (partType === '탈거품' ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600')
+      }, '탈거품'),
       React.createElement('input', {
-        type: 'text', value: search, onChange: e => handleSearch(e.target.value),
-        placeholder: '🔍 품명 또는 모델명 검색...',
-        className: 'w-full border rounded-lg px-2.5 py-1.5 text-xs bg-white'
+        type: 'number', min: 1, value: qty, onChange: e => setQty(Number(e.target.value) || 1),
+        className: 'w-14 border rounded-lg px-2 py-1.5 text-xs text-center bg-white'
       }),
-      React.createElement('div', { className: 'flex gap-1.5' },
-        React.createElement('select', {
-          value: selectedPart, onChange: e => setSelectedPart(e.target.value),
-          className: 'flex-1 border rounded-lg px-2 py-1.5 text-xs bg-white min-w-0'
+      React.createElement('button', {
+        type: 'button', onClick: handleAdd,
+        className: 'flex-1 bg-amber-600 text-white py-1.5 rounded-lg text-xs font-bold'
+      }, '+ 부품 담기')
+    ),
+    selectedList.length > 0 && React.createElement('div', { className: 'flex flex-wrap gap-1.5 pt-1' },
+      selectedList.map((item, idx) => {
+        const remain = item.partType === '신품' ? Math.max(0, item.prevNew - item.qty) : Math.max(0, item.prevUsed - item.qty);
+        return React.createElement('span', {
+          key: idx, className: 'inline-flex items-center gap-1 bg-amber-100 text-amber-900 px-2.5 py-1 rounded-lg text-xs font-semibold'
         },
-          React.createElement('option', { value: '' }, '-- 검색된 품명/모델 선택 (' + filtered.length + '개) --'),
-          filtered.map((p, i) => React.createElement('option', { key: i, value: p }, p))
-        ),
-        React.createElement('input', {
-          type: 'number', min: 1, value: qty, onChange: e => setQty(Number(e.target.value) || 1),
-          className: 'w-14 border rounded-lg px-2 py-1.5 text-xs text-center bg-white'
-        }),
-        React.createElement('button', {
-          type: 'button', onClick: addPartItem,
-          className: 'bg-amber-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap'
-        }, '+ 담기')
-      )
+          item.name + ' [' + item.partType + '] ' + item.qty + '개' + (item.isRegistered ? ' (잔여 ' + remain + '개)' : ''),
+          React.createElement('button', { type: 'button', onClick: () => onChangeList(selectedList.filter((_, i) => i !== idx)), className: 'text-red-600 font-bold ml-1' }, '✕')
+        );
+      })
     ),
     React.createElement('input', {
-      type: 'text', value: value, onChange: e => onChange(e.target.value),
-      placeholder: '선택된 부품이 자동 입력됩니다 (직접 수정/입력도 가능)',
-      className: 'w-full border rounded-lg p-2.5 text-sm bg-white'
+      type: 'text', value: manualText, onChange: e => onChangeManual(e.target.value),
+      placeholder: '기타 수동 입력 (목록 외 자재/비고)', className: 'w-full border rounded-lg p-2 text-xs bg-white'
     })
   );
 }
