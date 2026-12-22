@@ -5,7 +5,7 @@ import { importAddressExcel, cleanExistingAddresses } from './ExcelHelper';
 import { SiteDetailView, NewSiteModal } from './SiteModals';
 import SiteMergeModal from './SiteMergeModal';
 
-export default function SitesTab({ sites, histories, onRefresh }) {
+export default function SitesTab({ sites, histories, onRefresh, isAdmin }) {
   const [search, setSearch] = useState('');
   const [serviceFilter, setServiceFilter] = useState('전체');
   const [selectedName, setSelectedName] = useState(null);
@@ -20,6 +20,7 @@ export default function SitesTab({ sites, histories, onRefresh }) {
 
   async function deleteSite(e, siteName) {
     if (e) e.stopPropagation();
+    if (!isAdmin) return alert('삭제는 관리자 모드에서만 가능합니다.');
     if (!confirm('[' + siteName + '] 현장을 삭제하시겠습니까?')) return;
     const { error } = await supabase.from('sites').delete().eq('site_name', siteName);
     if (!error) { if (selectedName === siteName) setSelectedName(null); onRefresh(); }
@@ -28,7 +29,7 @@ export default function SitesTab({ sites, histories, onRefresh }) {
   const selectedSite = sites.find(s => s.site_name === selectedName);
   if (selectedSite) {
     return React.createElement(SiteDetailView, {
-      site: selectedSite, histories, onBack: () => setSelectedName(null), onDelete: deleteSite, onRefresh
+      site: selectedSite, histories, onBack: () => setSelectedName(null), onDelete: deleteSite, onRefresh, isAdmin
     });
   }
 
@@ -40,9 +41,9 @@ export default function SitesTab({ sites, histories, onRefresh }) {
         React.createElement('option', { value: '무상' }, '무상'),
         React.createElement('option', { value: '유상' }, '유상')
       ),
-      React.createElement('button', { type: 'button', onClick: () => setShowMerge(true), className: 'bg-indigo-600 text-white px-2.5 py-2 rounded-lg text-xs font-bold' }, '현장통합'),
-      React.createElement('button', { type: 'button', onClick: () => cleanExistingAddresses(sites, onRefresh), className: 'bg-amber-600 text-white px-2.5 py-2 rounded-lg text-xs font-bold' }, '주소/메일 분리'),
-      React.createElement('label', { className: 'bg-emerald-600 text-white px-2.5 py-2 rounded-lg text-xs font-bold cursor-pointer flex items-center' },
+      isAdmin && React.createElement('button', { type: 'button', onClick: () => setShowMerge(true), className: 'bg-indigo-600 text-white px-2.5 py-2 rounded-lg text-xs font-bold' }, '현장통합'),
+      isAdmin && React.createElement('button', { type: 'button', onClick: () => cleanExistingAddresses(sites, onRefresh), className: 'bg-amber-600 text-white px-2.5 py-2 rounded-lg text-xs font-bold' }, '주소/메일 분리'),
+      isAdmin && React.createElement('label', { className: 'bg-emerald-600 text-white px-2.5 py-2 rounded-lg text-xs font-bold cursor-pointer flex items-center' },
         '주소엑셀',
         React.createElement('input', { type: 'file', onChange: e => { if (e.target.files[0]) { importAddressExcel(e.target.files[0], sites, onRefresh); e.target.value = ''; } }, className: 'hidden' })
       ),
@@ -56,7 +57,7 @@ export default function SitesTab({ sites, histories, onRefresh }) {
             React.createElement('span', { className: 'font-bold text-sm truncate' }, s.site_name),
             React.createElement('div', { className: 'flex items-center gap-1.5 shrink-0' },
               React.createElement('span', { className: 'text-xs px-2 py-0.5 rounded bg-slate-100 font-semibold' }, s.service_type),
-              React.createElement('button', { type: 'button', onClick: e => deleteSite(e, s.site_name), className: 'text-xs px-2 py-0.5 rounded bg-red-50 text-red-600 font-bold' }, '삭제')
+              isAdmin && React.createElement('button', { type: 'button', onClick: e => deleteSite(e, s.site_name), className: 'text-xs px-2 py-0.5 rounded bg-red-50 text-red-600 font-bold' }, '삭제')
             )
           ),
           React.createElement('p', { className: 'text-xs text-slate-500' }, '모델: ' + (s.model || '-') + ' · 이력 ' + count + '건'),
