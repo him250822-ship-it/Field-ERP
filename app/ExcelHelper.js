@@ -2,6 +2,22 @@ import * as XLSX from 'xlsx';
 import { supabase } from './supabase';
 import { parseSmartDate } from './DateHelper';
 
+function applyAutoColWidth(ws, rows) {
+  if (!rows || rows.length === 0) return;
+  const keys = Object.keys(rows[0]);
+  ws['!cols'] = keys.map(key => {
+    let maxLen = key.length * 2 + 4;
+    rows.forEach(r => {
+      const lines = String(r[key] || '').split('\n');
+      lines.forEach(line => {
+        const len = line.replace(/[^\x00-\xff]/g, 'xx').length + 3;
+        if (len > maxLen) maxLen = len;
+      });
+    });
+    return { wch: Math.min(Math.max(maxLen, 12), 65) };
+  });
+}
+
 export function exportHistoriesToExcel(histories, startDate, endDate) {
   if (!histories || histories.length === 0) return alert('내보낼 이력이 없습니다.');
   const filtered = histories.filter(h => {
@@ -12,16 +28,21 @@ export function exportHistoriesToExcel(histories, startDate, endDate) {
   });
   if (filtered.length === 0) return alert('선택한 기간에 해당하는 이력이 없습니다.');
   const rows = filtered.map(h => ({
-    '날짜': h.event_date || '', '현장명': h.site_name || '',
+    '날짜': h.event_date || '',
+    '현장명': h.site_name || '',
+    '구역/호기': h.unit_name || '-',
     '인원': (h.attendees || []).join(', ') + (h.headcount ? ' (' + h.headcount + '명)' : ''),
-    '소모자재': h.replaced_parts || '', '이력내용': h.action_detail || ''
+    '소모자재': h.replaced_parts || '',
+    '이력내용': (h.action_detail || '').replace(/\r?\n/g, ' / ')
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
+  applyAutoColWidth(ws, rows);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '출장및고장이력');
   const label = (startDate || endDate) ? (startDate || '처음') + '_' + (endDate || '현재') : new Date().toISOString().split('T')[0];
   XLSX.writeFile(wb, '현장_출장및고장이력_' + label + '.xlsx');
 }
+
 
 function findCol(row, keywords) {
   const keys = Object.keys(row);
@@ -299,6 +320,7 @@ export function exportStockAuditExcel(options, histories, startDate, endDate) {
       detailRows.push({
         '사용일자': h.event_date || '',
         '현장명': h.site_name || '',
+        '구역/호기': h.unit_name || '-',
         '품명 (모델명)': name,
         '구분': pType,
         '사용수량': qty
@@ -324,9 +346,15 @@ export function exportStockAuditExcel(options, histories, startDate, endDate) {
     };
   });
 
+  const detailFinal = detailRows.length > 0 ? detailRows : [{ '안내': '해당 기간 자재 사용 내역 없음' }];
+  const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+  const wsDetail = XLSX.utils.json_to_sheet(detailFinal);
+  applyAutoColWidth(wsSummary, summaryRows);
+  applyAutoColWidth(wsDetail, detailFinal);
+
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), '품목별 재고현황');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(detailRows.length > 0 ? detailRows : [{ '안내': '해당 기간 자재 사용 내역 없음' }]), '자재 사용 상세내역');
+  XLSX.utils.book_append_sheet(wb, wsSummary, '품목별 재고현황');
+  XLSX.utils.book_append_sheet(wb, wsDetail, '자재 사용 상세내역');
 
   const label = (startDate || endDate) ? (startDate || '처음') + '_' + (endDate || '현재') : new Date().toISOString().split('T')[0];
   XLSX.writeFile(wb, '월말_재고실사_현황_' + label + '.xlsx');
