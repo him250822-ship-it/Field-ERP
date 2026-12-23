@@ -3,7 +3,6 @@ import React, { useState } from 'react';
 
 export default function SiteUnitFilter({ unitText, selectedUnit, onSelectUnit }) {
   const [selectedZone, setSelectedZone] = useState('');
-  const [showPlainUnits, setShowPlainUnits] = useState(false);
 
   if (!unitText) return null;
   const units = unitText.split(',').map(u => u.trim()).filter(Boolean)
@@ -61,23 +60,25 @@ export default function SiteUnitFilter({ unitText, selectedUnit, onSelectUnit })
     );
   }
 
-  return React.createElement('div', { className: 'space-y-2 pt-1' },
-    React.createElement('div', { className: 'flex flex-wrap gap-1.5 items-center' },
-      React.createElement('button', {
-        type: 'button', onClick: () => { setShowPlainUnits(!showPlainUnits); if (showPlainUnits) onSelectUnit(''); },
-        className: 'text-xs bg-blue-50 text-blue-800 border border-blue-200 px-2.5 py-1 rounded-lg font-bold'
-      }, '등록 호기: 총 ' + units.length + '대 ' + (showPlainUnits ? '▲ 접기' : '▼ 호기별 필터')),
+  return React.createElement('div', { className: 'bg-slate-50 p-2.5 rounded-xl border border-blue-100 space-y-1.5 mt-1' },
+    React.createElement('div', { className: 'flex justify-between items-center' },
+      React.createElement('p', { className: 'text-[11px] font-bold text-blue-800' },
+        '등록 호기 총 ' + units.length + '대 (호기를 누르면 해당 호기 이력만 표시)'
+      ),
       selectedUnit && React.createElement('button', {
         type: 'button', onClick: () => onSelectUnit(''),
-        className: 'text-[11px] bg-slate-200 text-slate-700 px-2 py-1 rounded-lg font-bold'
-      }, '✕ ' + selectedUnit + ' 해제')
+        className: 'text-[11px] bg-slate-200 text-slate-700 px-2 py-0.5 rounded-lg font-bold'
+      }, '✕ 전체보기')
     ),
-    showPlainUnits && React.createElement('div', { className: 'grid grid-cols-4 sm:grid-cols-6 gap-1.5 bg-slate-50 p-2.5 rounded-xl border' },
-      units.map(u => React.createElement('button', {
-        key: u, type: 'button', onClick: () => onSelectUnit(selectedUnit === u ? '' : u),
-        className: 'py-1.5 px-2 rounded-lg text-xs font-extrabold border ' +
-          (selectedUnit === u ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700')
-      }, u))
+    React.createElement('div', { className: 'grid grid-cols-4 sm:grid-cols-6 gap-1.5' },
+      units.map(u => {
+        const active = selectedUnit === u;
+        return React.createElement('button', {
+          key: u, type: 'button', onClick: () => onSelectUnit(active ? '' : u),
+          className: 'py-1.5 px-2 rounded-lg text-xs font-extrabold border text-center ' +
+            (active ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-white text-slate-700 hover:border-indigo-400')
+        }, u);
+      })
     )
   );
 }
