@@ -292,7 +292,7 @@ export function importPartsExcel(file, onDone) {
 
 export function exportStockAuditExcel(options, histories, startDate, endDate) {
   const partItems = (options || []).filter(o => o.option_type === 'part');
-  if (partItems.length === 0) return alert('등록된 부품 재고 데이터가 없습니다.');
+  const partMap = new Map(partItems.map(p => [p.option_value.trim(), p]));
 
   const filteredHist = (histories || []).filter(h => {
     const d = h.event_date || '';
@@ -303,16 +303,19 @@ export function exportStockAuditExcel(options, histories, startDate, endDate) {
 
   const usageMap = new Map();
   const detailRows = [];
-  const regex = /([^,]+?)\s*\[(신품|탈거품)\]\s*(\d+)\s*개/g;
+  const regRegex = /([^,]+?)\s*\[(신품|탈거품)\]\s*(\d+)\s*개/g;
 
   filteredHist.forEach(h => {
     if (!h.replaced_parts) return;
+    let leftover = h.replaced_parts;
     let m;
-    while ((m = regex.exec(h.replaced_parts)) !== null) {
+
+    // 1. 정규 등록 부품([신품]/[탈거품]) 추출
+    while ((m = regRegex.exec(h.replaced_parts)) !== null) {
       const name = m[1].trim();
       const pType = m[2];
       const qty = parseInt(m[3], 10) || 0;
-      const prev = usageMap.get(name) || { usedNew: 0, usedOld: 0 };
+      const prev = usageMap.get(name) || { usedNew: 0, usedOld: 0, manualQty: 0, isManual: !partMap.has(name) };
       if (pType === '신품') prev.usedNew += qty;
       else prev.usedOld += qty;
       usageMap.set(name, prev);
@@ -325,17 +328,57 @@ export function exportStockAuditExcel(options, histories, startDate, endDate) {
         '구분': pType,
         '사용수량': qty
       });
+      leftover = leftover.replace(m[0], '');
     }
+
+    // 2. 기타 수동 입력 자재 추출 (예: '특수팬 2개' 또는 '볼트류')
+    const manualChunks = leftover.split(',').map(s => s.trim()).filter(Boolean);
+    manualChunks.forEach(chunk => {
+      const qtyMatch = chunk.match(/^(.*?)\s*(\d+)\s*개$/);
+      const mName = qtyMatch ? qtyMatch[1].trim() : chunk;
+      const mQty = qtyMatch ? (parseInt(qtyMatch[2], 10) || 1) : 1;
+      const key = '[수동입력] ' + mName;
+
+      const prev = usageMap.get(key) || { usedNew: 0, usedOld: 0, manualQty: 0, isManual: true };
+      prev.manualQty += mQty;
+      usageMap.set(key, prev);
+
+      detailRows.push({
+        '사용일자': h.event_date || '',
+        '현장명': h.site_name || '',
+        '구역/호기': h.unit_name || '-',
+        '품명 (모델명)': key,
+        '구분': '수동입력(미등록)',
+        '사용수량': mQty
+      });
+    });
   });
 
-  const summaryRows = partItems.map(p => {
-    const u = usageMap.get(p.option_value.trim()) || { usedNew: 0, usedOld: 0 };
-    const curNew = p.new_qty ?? 0;
-    const curOld = p.used_qty ?? 0;
+  if (usageMap.size === 0) {
+    return alert('선택한 기간 내에 사용된 부품 이력이 없습니다.');
+  }
+
+  // 해당 기간에 실제로 사용된 품목만 요약 시트로 생성
+  const summaryRows = Array.from(usageMap.entries()).map(([name, u]) => {
+    const dbPart = partMap.get(name);
+    if (!dbPart || u.isManual) {
+      return {
+        '품명 (모델명)': name,
+        '기간 전 총재고': '미등록',
+        '신품 사용량': 0,
+        '탈거품 사용량': 0,
+        '총 사용량': u.manualQty + u.usedNew + u.usedOld,
+        '현재 신품재고': '미등록',
+        '현재 탈거품재고': '미등록',
+        '현재 총재고': '미등록'
+      };
+    }
+    const curNew = dbPart.new_qty ?? 0;
+    const curOld = dbPart.used_qty ?? 0;
     const curTotal = curNew + curOld;
     const totalUsed = u.usedNew + u.usedOld;
     return {
-      '품명 (모델명)': p.option_value,
+      '품명 (모델명)': name,
       '기간 전 총재고': curTotal + totalUsed,
       '신품 사용량': u.usedNew,
       '탈거품 사용량': u.usedOld,
@@ -346,16 +389,15 @@ export function exportStockAuditExcel(options, histories, startDate, endDate) {
     };
   });
 
-  const detailFinal = detailRows.length > 0 ? detailRows : [{ '안내': '해당 기간 자재 사용 내역 없음' }];
   const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
-  const wsDetail = XLSX.utils.json_to_sheet(detailFinal);
+  const wsDetail = XLSX.utils.json_to_sheet(detailRows);
   applyAutoColWidth(wsSummary, summaryRows);
-  applyAutoColWidth(wsDetail, detailFinal);
+  applyAutoColWidth(wsDetail, detailRows);
 
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, wsSummary, '품목별 재고현황');
+  XLSX.utils.book_append_sheet(wb, wsSummary, '기간내 사용품목 실사');
   XLSX.utils.book_append_sheet(wb, wsDetail, '자재 사용 상세내역');
 
   const label = (startDate || endDate) ? (startDate || '처음') + '_' + (endDate || '현재') : new Date().toISOString().split('T')[0];
-  XLSX.writeFile(wb, '월말_재고실사_현황_' + label + '.xlsx');
+  XLSX.writeFile(wb, '월말_재고실사_사용품목_' + label + '.xlsx');
 }
