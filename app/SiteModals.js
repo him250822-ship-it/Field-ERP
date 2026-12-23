@@ -4,6 +4,7 @@ import { supabase } from './supabase';
 import HistoryDetailModal from './HistoryDetailModal';
 import NewSiteModal from './NewSiteModal';
 import UnitPicker from './UnitPicker';
+import SiteUnitFilter from './SiteUnitFilter';
 
 export { NewSiteModal };
 
@@ -12,45 +13,22 @@ export function SiteDetailView({ site, histories, options, onBack, onDelete, onR
   const [form, setForm] = useState({ ...site });
   const [selectedHist, setSelectedHist] = useState(null);
   const [yearFilter, setYearFilter] = useState('전체');
+  const [unitFilter, setUnitFilter] = useState('');
 
   const siteHistories = histories.filter(h => h.site_name === site.site_name);
   const years = Array.from(new Set(siteHistories.map(h => (h.event_date || '').slice(0, 4)).filter(Boolean))).sort((a, b) => b.localeCompare(a));
-  const visibleHist = yearFilter === '전체' ? siteHistories : siteHistories.filter(h => (h.event_date || '').startsWith(yearFilter));
-  const partsUsedCount = siteHistories.filter(h => h.replaced_parts && h.replaced_parts.trim() !== '').length;
 
-  // 등록된 호기 목록을 구역별로 깔끔하게 요약 정리하는 함수
-  function renderUnitSummary(unitText) {
-    if (!unitText) return null;
-    const units = unitText.split(',').map(u => u.trim()).filter(Boolean);
-    if (units.length === 0) return null;
-
-    const groups = {};
-    let hasZone = false;
-    units.forEach(u => {
-      const m = u.match(/^(.+?구역)\s+(.+)$/);
-      if (m) {
-        hasZone = true;
-        if (!groups[m[1]]) groups[m[1]] = [];
-        groups[m[1]].push(m[2]);
-      } else {
-        if (!groups['전체']) groups['전체'] = [];
-        groups['전체'].push(u);
-      }
-    });
-
-    if (hasZone) {
-      const zKeys = Object.keys(groups).sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
-      return React.createElement('div', { className: 'flex flex-wrap gap-1.5 pt-1' },
-        zKeys.map(z => React.createElement('span', {
-          key: z, className: 'text-[11px] bg-blue-50 text-blue-800 border border-blue-200 px-2 py-0.5 rounded-md font-semibold'
-        }, z + ' (' + groups[z].length + '대)'))
-      );
+  // 연도 필터 + 선택한 구역/호기 필터 동시 적용
+  const visibleHist = siteHistories.filter(h => {
+    if (yearFilter !== '전체' && !(h.event_date || '').startsWith(yearFilter)) return false;
+    if (unitFilter) {
+      const uText = (h.unit_name || '') + ' ' + (h.action_detail || '');
+      if (!uText.includes(unitFilter)) return false;
     }
+    return true;
+  });
 
-    return React.createElement('p', { className: 'text-xs text-blue-700 font-semibold' },
-      '등록 호기: 총 ' + units.length + '대 (' + units[0] + ' ~ ' + units[units.length - 1] + ')'
-    );
-  }
+  const partsUsedCount = siteHistories.filter(h => h.replaced_parts && h.replaced_parts.trim() !== '').length;
 
   async function handleUpdate(e) {
     e.preventDefault();
@@ -94,7 +72,7 @@ export function SiteDetailView({ site, histories, options, onBack, onDelete, onR
             React.createElement('span', { className: 'text-xs px-2.5 py-1 rounded font-bold bg-blue-100 text-blue-800' }, site.service_type)
           ),
           React.createElement('p', { className: 'text-xs text-slate-600' }, '모델: ' + (site.model || '-') + ' | 상태: ' + (site.replacement_status || '정상가동')),
-          renderUnitSummary(site.unit_list),
+          React.createElement(SiteUnitFilter, { unitText: site.unit_list, selectedUnit: unitFilter, onSelectUnit: setUnitFilter }),
           React.createElement('p', { className: 'text-xs text-slate-700 font-medium' }, '주소: ' + (site.address || '미등록')),
           site.note && React.createElement('p', { className: 'text-xs text-indigo-600' }, '이메일/비고: ' + site.note)
         ),
@@ -107,10 +85,11 @@ export function SiteDetailView({ site, histories, options, onBack, onDelete, onR
       ['전체', ...years].map(yr => React.createElement('button', {
         key: yr, type: 'button', onClick: () => setYearFilter(yr),
         className: 'px-3 py-1 rounded-full text-xs font-bold border ' + (yearFilter === yr ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-600')
-      }, yr === '전체' ? '전체 (' + siteHistories.length + ')' : yr + '년'))
+      }, yr === '전체' ? '전체 (' + siteHistories.length + ')' : yr + '년')),
+      unitFilter && React.createElement('span', { className: 'text-xs font-extrabold text-indigo-700 ml-1' }, '📌 ' + unitFilter + ' 이력 (' + visibleHist.length + '건)')
     ),
     visibleHist.length === 0
-      ? React.createElement('p', { className: 'text-xs text-slate-400 py-6 text-center bg-slate-50 rounded-xl' }, '등록된 이력이 없습니다.')
+      ? React.createElement('p', { className: 'text-xs text-slate-400 py-6 text-center bg-slate-50 rounded-xl' }, unitFilter ? '[' + unitFilter + ']에 해당하는 이력이 없습니다.' : '등록된 이력이 없습니다.')
       : React.createElement('div', { className: 'relative pl-4 border-l-2 border-blue-200 space-y-2.5 ml-1' },
           visibleHist.map((h, i) => React.createElement('div', {
             key: h.id || i, onClick: () => setSelectedHist(h),
