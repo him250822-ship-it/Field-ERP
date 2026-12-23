@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { supabase } from './supabase';
 import PartsPicker from './PartsPicker';
 import UnitPicker from './UnitPicker';
+import CategoryPicker from './CategoryPicker';
 
 export default function RegisterTab({ sites, options, onSaved, isAdmin }) {
   const [eventDate, setEventDate] = useState(new Date().toISOString().split('T')[0]);
@@ -15,14 +16,12 @@ export default function RegisterTab({ sites, options, onSaved, isAdmin }) {
   const [selectedAttendees, setSelectedAttendees] = useState([]);
   const [newAttendee, setNewAttendee] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
-  const [newCategory, setNewCategory] = useState('');
   const [pickedParts, setPickedParts] = useState([]);
   const [manualParts, setManualParts] = useState('');
   const [actionDetail, setActionDetail] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   const attendeeOptions = options.filter(o => o.option_type === 'attendee').map(o => o.option_value);
-  const categoryOptions = options.filter(o => o.option_type === 'category').map(o => o.option_value);
   const partItems = options.filter(o => o.option_type === 'part');
   const currentSiteObj = sites.find(s => s.site_name === selectedSite);
 
@@ -45,10 +44,10 @@ export default function RegisterTab({ sites, options, onSaved, isAdmin }) {
     if (keyword.trim() !== '' && matches.length === 1) handleSiteChange(matches[0].site_name);
   }
 
-  async function addOption(type, val, clear) {
-    if (!val.trim()) return;
-    const { error } = await supabase.from('master_options').insert([{ option_type: type, option_value: val.trim() }]);
-    if (!error) { clear(''); onSaved(false); }
+  async function addAttendee() {
+    if (!newAttendee.trim()) return;
+    const { error } = await supabase.from('master_options').insert([{ option_type: 'attendee', option_value: newAttendee.trim() }]);
+    if (!error) { setNewAttendee(''); onSaved(false); }
   }
 
   async function handleSubmit(e) {
@@ -121,19 +120,10 @@ export default function RegisterTab({ sites, options, onSaved, isAdmin }) {
       ),
       React.createElement('div', { className: 'flex gap-2' },
         React.createElement('input', { type: 'text', value: newAttendee, onChange: e => setNewAttendee(e.target.value), placeholder: '새 출장자 이름 추가', className: 'border rounded-lg px-3 py-1.5 text-xs flex-1' }),
-        React.createElement('button', { type: 'button', onClick: () => addOption('attendee', newAttendee, setNewAttendee), className: 'bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs' }, '+ 추가')
+        React.createElement('button', { type: 'button', onClick: addAttendee, className: 'bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs' }, '+ 추가')
       )
     ),
-    React.createElement('div', { className: 'space-y-2' },
-      React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, '서비스건 / 고장 카테고리', reqStar),
-      React.createElement('div', { className: 'flex flex-wrap gap-2' },
-        categoryOptions.map(c => React.createElement('button', { type: 'button', key: c, onClick: () => { setErrorMsg(''); setSelectedCategory(c); }, className: `px-3 py-1.5 rounded-lg text-xs border ${selectedCategory === c ? 'bg-indigo-600 text-white' : 'bg-white'}` }, c))
-      ),
-      React.createElement('div', { className: 'flex gap-2' },
-        React.createElement('input', { type: 'text', value: newCategory, onChange: e => setNewCategory(e.target.value), placeholder: '새 고장 카테고리 추가', className: 'border rounded-lg px-3 py-1.5 text-xs flex-1' }),
-        React.createElement('button', { type: 'button', onClick: () => addOption('category', newCategory, setNewCategory), className: 'bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs' }, '+ 추가')
-      )
-    ),
+    React.createElement(CategoryPicker, { options, selectedCategory, onSelectCategory: v => { setSelectedCategory(v); setErrorMsg(''); }, onUpdated: () => onSaved(false), isAdmin }),
     React.createElement(PartsPicker, { partItems, selectedList: pickedParts, onChangeList: setPickedParts, manualText: manualParts, onChangeManual: setManualParts }),
     React.createElement('div', { className: 'space-y-1' },
       React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, '상세 조치내용', reqStar),
