@@ -15,7 +15,7 @@ export default function RegisterTab({ sites, options, onSaved, isAdmin }) {
   const [autoAddress, setAutoAddress] = useState('');
   const [selectedAttendees, setSelectedAttendees] = useState([]);
   const [newAttendee, setNewAttendee] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('');
+  const [selectedCategories, setSelectedCategories] = useState([]);
   const [pickedParts, setPickedParts] = useState([]);
   const [manualParts, setManualParts] = useState('');
   const [actionDetail, setActionDetail] = useState('');
@@ -56,7 +56,7 @@ export default function RegisterTab({ sites, options, onSaved, isAdmin }) {
     const missing = [];
     if (!selectedSite) missing.push('• 현장명을 선택해주세요.');
     if (selectedAttendees.length === 0) missing.push('• 출장자를 1명 이상 선택해주세요.');
-    if (!selectedCategory) missing.push('• 서비스건 / 고장 카테고리를 선택해주세요.');
+    if (selectedCategories.length === 0) missing.push('• 서비스건 / 고장 카테고리를 1개 이상 선택해주세요.');
     if (!actionDetail.trim()) missing.push('• 상세 조치내용을 작성해주세요.');
 
     if (missing.length > 0) {
@@ -65,13 +65,14 @@ export default function RegisterTab({ sites, options, onSaved, isAdmin }) {
     }
 
     const finalUnitText = [...selectedUnits, manualUnit.trim()].filter(Boolean).join(', ');
+    const finalCategoryText = selectedCategories.join(', ');
     const pickedText = pickedParts.map(p => p.name + ' [' + p.partType + '] ' + p.qty + '개').join(', ');
     const finalPartsText = [pickedText, manualParts.trim()].filter(Boolean).join(', ');
 
     const { error } = await supabase.from('histories').insert([{
       event_date: eventDate, site_name: selectedSite, unit_name: finalUnitText,
       model: autoModel, address: autoAddress, attendees: selectedAttendees, headcount: selectedAttendees.length,
-      category: selectedCategory, replaced_parts: finalPartsText, action_detail: actionDetail.trim()
+      category: finalCategoryText, replaced_parts: finalPartsText, action_detail: actionDetail.trim()
     }]);
 
     if (!error) {
@@ -84,7 +85,7 @@ export default function RegisterTab({ sites, options, onSaved, isAdmin }) {
         }
       }
       alert('저장 및 ' + (pickedParts.length > 0 ? '신품/탈거품 재고 차감이 ' : '') + '완료되었습니다!');
-      setSiteSearch(''); setSelectedUnits([]); setManualUnit(''); setSelectedAttendees([]); setSelectedCategory(''); setPickedParts([]); setManualParts(''); setActionDetail('');
+      setSiteSearch(''); setSelectedUnits([]); setManualUnit(''); setSelectedAttendees([]); setSelectedCategories([]); setPickedParts([]); setManualParts(''); setActionDetail('');
       onSaved(true);
     } else alert('오류: ' + error.message);
   }
@@ -123,7 +124,7 @@ export default function RegisterTab({ sites, options, onSaved, isAdmin }) {
         React.createElement('button', { type: 'button', onClick: addAttendee, className: 'bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs' }, '+ 추가')
       )
     ),
-    React.createElement(CategoryPicker, { options, selectedCategory, onSelectCategory: v => { setSelectedCategory(v); setErrorMsg(''); }, onUpdated: () => onSaved(false), isAdmin }),
+    React.createElement(CategoryPicker, { options, selectedCategories, onChangeCategories: arr => { setSelectedCategories(arr); setErrorMsg(''); }, onUpdated: () => onSaved(false), isAdmin }),
     React.createElement(PartsPicker, { partItems, selectedList: pickedParts, onChangeList: setPickedParts, manualText: manualParts, onChangeManual: setManualParts }),
     React.createElement('div', { className: 'space-y-1' },
       React.createElement('p', { className: 'text-xs font-semibold text-slate-600' }, '상세 조치내용', reqStar),
