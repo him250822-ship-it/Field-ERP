@@ -97,9 +97,15 @@ export default function PartsPicker({ partItems, selectedList, onChangeList, man
         );
       })
     ),
-    React.createElement('input', {
-      type: 'text', value: manualText, onChange: e => onChangeManual(e.target.value),
-      placeholder: '기타 수동 입력 (목록 외 자재/비고)', className: 'w-full border rounded-lg p-2 text-xs bg-white'
-    })
+    React.createElement('div', { className: 'pt-1 space-y-1' },
+      React.createElement('p', { className: 'text-[11px] font-bold text-red-600' },
+        '※ 목록에 없는 자재 수동 입력 시, 대략적인 모델명이나 규격을 가능하면 상세히 기입해주세요!'
+      ),
+      React.createElement('input', {
+        type: 'text', value: manualText, onChange: e => onChangeManual(e.target.value),
+        placeholder: '기타 수동 입력 (예: 쿨링팬 120mm 24V 2개)',
+        className: 'w-full border border-red-200 bg-red-50/30 rounded-lg p-2 text-xs focus:border-red-400'
+      })
+    )
   );
 }
