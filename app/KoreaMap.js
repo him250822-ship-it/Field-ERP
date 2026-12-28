@@ -12,7 +12,7 @@ export function getRegionZone(site) {
   return '미분류';
 }
 
-export default function KoreaMap({ sites, selectedZone, onSelectZone }) {
+export default function KoreaMap({ sites, selectedZone, onSelectZone, customCounts, title }) {
   const zones = [
     { name: '수도권', top: '24%', left: '34%' },
     { name: '강원권', top: '21%', left: '61%' },
@@ -24,20 +24,24 @@ export default function KoreaMap({ sites, selectedZone, onSelectZone }) {
 
   const counts = {};
   zones.forEach(z => { counts[z.name] = 0; });
-  sites.forEach(s => {
-    const z = getRegionZone(s);
-    if (counts[z] !== undefined) counts[z]++;
-  });
-
+  if (customCounts) {
+    Object.assign(counts, customCounts);
+  } else {
+    sites.forEach(s => {
+      const z = getRegionZone(s);
+      if (counts[z] !== undefined) counts[z]++;
+    });
+  }
+  const totalCount = customCounts ? Object.values(counts).reduce((a, b) => a + b, 0) : sites.length;
   const getFill = (zoneName) => selectedZone === zoneName ? '#1d4ed8' : '#e2e8f0';
 
   return React.createElement('div', { className: 'bg-gradient-to-b from-slate-50 to-slate-100 p-4 rounded-2xl border shadow-sm space-y-3' },
     React.createElement('div', { className: 'flex justify-between items-center bg-white/80 px-3 py-2 rounded-xl border' },
-      React.createElement('h2', { className: 'font-bold text-sm text-slate-800' }, '상업용 사이트 설치 현황'),
+      React.createElement('h2', { className: 'font-bold text-sm text-slate-800' }, title || '상업용 사이트 설치 현황'),
       selectedZone !== '전체' && React.createElement('button', {
         type: 'button', onClick: () => onSelectZone('전체'),
         className: 'text-xs bg-blue-600 text-white px-2.5 py-1 rounded-lg font-bold shadow-sm'
-      }, '전체보기 (' + sites.length + ')')
+      }, '전체보기 (' + totalCount + ')')
     ),
     React.createElement('div', { className: 'relative w-full max-w-[330px] mx-auto select-none py-1' },
       React.createElement('svg', { viewBox: '0 0 320 420', className: 'w-full h-auto', style: { filter: 'drop-shadow(3px 6px 4px rgba(15,23,42,0.28))' } },
@@ -86,6 +90,6 @@ export default function KoreaMap({ sites, selectedZone, onSelectZone }) {
           (selectedZone === z.name ? 'bg-blue-900 text-white ring-2 ring-white' : 'bg-white/95 text-slate-800 border border-slate-300')
       }, z.name + ' : ' + counts[z.name]))
     ),
-    React.createElement('p', { className: 'text-[11px] text-center text-slate-500' }, '권역을 터치하면 해당 지역 현장 목록만 필터링됩니다.')
+    React.createElement('p', { className: 'text-[11px] text-center text-slate-500' }, '권역을 터치하면 해당 지역 목록만 필터링됩니다.')
   );
 }
