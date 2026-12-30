@@ -19,12 +19,12 @@ export function SiteDetailView({ site, histories, options, onBack, onDelete, onR
   return React.createElement('div', { className: 'bg-white p-5 rounded-xl border shadow-sm space-y-4' },
     React.createElement('div', { className: 'flex justify-between items-center' },
       React.createElement('button', { type: 'button', onClick: onBack, className: 'text-sm text-blue-600 font-bold' }, '← 현장 목록으로'),
-      React.createElement('div', { className: 'flex gap-2' },
+      isAdmin && React.createElement('div', { className: 'flex gap-2' },
         React.createElement('button', { type: 'button', onClick: () => setIsEditing(!isEditing), className: 'text-xs bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg font-bold' }, isEditing ? '취소' : '정보 수정'),
-        isAdmin && React.createElement('button', { type: 'button', onClick: e => onDelete(e, site.site_name), className: 'text-xs bg-red-50 text-red-600 px-3 py-1.5 rounded-lg font-bold' }, '삭제')
+        React.createElement('button', { type: 'button', onClick: e => onDelete(e, site.site_name), className: 'text-xs bg-red-50 text-red-600 px-3 py-1.5 rounded-lg font-bold' }, '삭제')
       )
     ),
-    isEditing
+    isEditing && isAdmin
       ? React.createElement(SiteEditForm, { site, onCancel: () => setIsEditing(false), onSaved: onRefresh, onBack, isAdmin })
       : React.createElement('div', { className: 'border-b pb-3 space-y-1.5' },
           React.createElement('div', { className: 'flex justify-between items-center' },
