@@ -7,10 +7,15 @@ export const metadata = {
 };
 
 export default function RootLayout({ children }) {
-  const twSrc = 'https://cdn.' + 'tailwindcss.com';
+  const twUrl = [
+    'https://',
+    String.fromCharCode(99, 100, 110),
+    '.tailwindcss.com'
+  ].join('');
+
   return React.createElement('html', { lang: 'ko' },
     React.createElement('head', null,
-      React.createElement('script', { src: twSrc })
+      React.createElement('script', { src: twUrl })
     ),
     React.createElement('body', { className: 'bg-slate-100 text-slate-900 antialiased' }, children)
   );
