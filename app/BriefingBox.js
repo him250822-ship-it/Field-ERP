@@ -5,11 +5,22 @@ const ACTION_PATTERNS = [
   '교체', '재체결', '리셋', '청소', '절연저항', '전원 재투입', '시운전', '파라미터', '점검', '수리', '납땜', '펌웨어', '배선'
 ];
 
+const SYNONYMS = {
+  '팬': ['fan', '팬', 'sanyo', 'ebm'],
+  'fan': ['fan', '팬', 'sanyo', 'ebm'],
+  '스택': ['stack', '스택', 'igbt'],
+  'stack': ['stack', '스택', 'igbt'],
+  'igbt': ['igbt', 'stack', '스택'],
+  '보드': ['board', 'b/d', 'bd', '보드', 'pcb', 'ifg'],
+  '차단기': ['mccb', 'acb', 'elcb', 'breaker', '차단기'],
+  '통신': ['comm', 'rs485', 'can', 'lan', '통신', '케이블'],
+  '퓨즈': ['fuse', '퓨즈']
+};
+
 export default function BriefingBox({ keyword, filteredHistories, options, onSelectHist }) {
   const q = (keyword || '').trim();
   if (!q || !filteredHistories || filteredHistories.length === 0) return null;
 
-  // 1. 다발 현장 TOP 3 집계
   const siteCounts = {};
   filteredHistories.forEach(h => {
     const s = h.site_name || '미상';
@@ -17,30 +28,54 @@ export default function BriefingBox({ keyword, filteredHistories, options, onSel
   });
   const topSites = Object.entries(siteCounts).sort((a, b) => b[1] - a[1]).slice(0, 3);
 
-  // 2. 최다 교체 자재 TOP 3 및 현재 창고 재고 매칭
-  const partItems = (options || []).filter(o => o.option_type === 'part');
-  const partMap = new Map(partItems.map(p => [p.option_value.trim(), p]));
+  // 1. 과거 이력 최다 교체 기록 (자유 텍스트 포함)
   const partUsage = {};
-  const regRegex = /([^,]+?)\s*\[(신품|탈거품)\]\s*(\d+)\s*개/g;
+  const regRegex = /^(.+?)\s*\[(신품|탈거품)\]\s*(\d+)\s*개$/;
 
   filteredHistories.forEach(h => {
     if (!h.replaced_parts) return;
-    let m;
-    while ((m = regRegex.exec(h.replaced_parts)) !== null) {
-      const name = m[1].trim();
-      const qty = parseInt(m[3], 10) || 1;
-      partUsage[name] = (partUsage[name] || 0) + qty;
-    }
+    const chunks = h.replaced_parts.split(/[,/\n]+/).map(s => s.trim()).filter(Boolean);
+    chunks.forEach(chunk => {
+      if (chunk === '-' || chunk === '없음' || chunk === '해당없음') return;
+      const mReg = chunk.match(regRegex);
+      if (mReg) {
+        const name = mReg[1].trim();
+        const qty = parseInt(mReg[3], 10) || 1;
+        if (!partUsage[name]) partUsage[name] = { count: 0, qty: 0 };
+        partUsage[name].count += 1;
+        partUsage[name].qty += qty;
+        return;
+      }
+      const mFree = chunk.match(/^(.*?)\s*(\d+)\s*(개|ea|EA|set|SET|대|식)$/);
+      const name = (mFree ? mFree[1] : chunk).trim();
+      const qty = mFree ? (parseInt(mFree[2], 10) || 1) : 1;
+      if (!name) return;
+      if (!partUsage[name]) partUsage[name] = { count: 0, qty: 0 };
+      partUsage[name].count += 1;
+      partUsage[name].qty += qty;
+    });
   });
-  const topParts = Object.entries(partUsage).sort((a, b) => b[1] - a[1]).slice(0, 3);
 
-  // 3. 주요 조치 패턴 빈도 분석
+  const topPastParts = Object.entries(partUsage)
+    .sort((a, b) => (b[1].count - a[1].count) || (b[1].qty - a[1].qty))
+    .slice(0, 3);
+
+  // 2. 현재 창고 보유 연관 자재 매칭 (한/영 동의어 자동 확장)
+  const partItems = (options || []).filter(o => o.option_type === 'part');
+  const lowerQ = q.toLowerCase();
+  const searchTerms = SYNONYMS[lowerQ] || [lowerQ];
+
+  const matchedStockParts = partItems.filter(p => {
+    const pName = (p.option_value || '').toLowerCase();
+    return searchTerms.some(term => pName.includes(term));
+  }).sort((a, b) => ((b.new_qty || 0) + (b.used_qty || 0)) - ((a.new_qty || 0) + (a.used_qty || 0)))
+    .slice(0, 4);
+
   const actionFreq = ACTION_PATTERNS.map(pat => {
     const cnt = filteredHistories.filter(h => (h.action_detail || '').includes(pat)).length;
     return { pat, cnt };
   }).filter(x => x.cnt > 0).sort((a, b) => b.cnt - a.cnt).slice(0, 4);
 
-  // 4. 최신 해결 사례 2건
   const recentTwo = filteredHistories.slice(0, 2);
 
   return React.createElement('div', { className: 'bg-gradient-to-br from-indigo-50 via-blue-50 to-white p-4 rounded-2xl border border-indigo-200 shadow-sm space-y-3' },
@@ -48,20 +83,26 @@ export default function BriefingBox({ keyword, filteredHistories, options, onSel
       React.createElement('h3', { className: 'font-extrabold text-sm text-indigo-900' }, '📋 [' + q + '] 과거 이력 자동 조치 브리핑'),
       React.createElement('span', { className: 'text-xs font-extrabold bg-indigo-600 text-white px-2.5 py-0.5 rounded-full' }, '총 ' + filteredHistories.length + '건 분석')
     ),
+    React.createElement('div', { className: 'bg-white p-3 rounded-xl border border-indigo-100 text-xs space-y-1' },
+      React.createElement('p', { className: 'font-bold text-slate-700' }, '📍 주요 다발 현장 TOP 3'),
+      React.createElement('p', { className: 'text-slate-600' }, topSites.map(([name, cnt]) => name + '(' + cnt + '건)').join(' · '))
+    ),
     React.createElement('div', { className: 'grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs' },
       React.createElement('div', { className: 'bg-white p-3 rounded-xl border border-indigo-100 space-y-1' },
-        React.createElement('p', { className: 'font-bold text-slate-700' }, '📍 주요 다발 현장 TOP 3'),
-        React.createElement('p', { className: 'text-slate-600' }, topSites.map(([name, cnt]) => name + '(' + cnt + '건)').join(' · '))
+        React.createElement('p', { className: 'font-bold text-amber-800' }, '📜 과거 이력 최다 교체 기록'),
+        topPastParts.length === 0
+          ? React.createElement('p', { className: 'text-slate-400' }, '기록된 교체 자재 없음')
+          : topPastParts.map(([name, stat]) => React.createElement('p', { key: name, className: 'text-slate-700 font-medium truncate' },
+              '• ' + name + ' (' + stat.count + '회 / 총 ' + stat.qty + '개)'
+            ))
       ),
       React.createElement('div', { className: 'bg-white p-3 rounded-xl border border-indigo-100 space-y-1' },
-        React.createElement('p', { className: 'font-bold text-amber-800' }, '🔧 출장 전 지참 추천 자재 (현재 재고)'),
-        topParts.length === 0
-          ? React.createElement('p', { className: 'text-slate-400' }, '등록된 부품 교체 이력 없음')
-          : topParts.map(([name, usedQty]) => {
-              const dbP = partMap.get(name);
-              const stockTxt = dbP ? ' [신품:' + (dbP.new_qty ?? 0) + ' / 탈거:' + (dbP.used_qty ?? 0) + ']' : '';
-              return React.createElement('p', { key: name, className: 'text-slate-700 font-medium truncate' }, '• ' + name + ' (누적 ' + usedQty + '개)' + stockTxt);
-            })
+        React.createElement('p', { className: 'font-bold text-emerald-800' }, '📦 현재 창고 보유 연관 자재 (실시간 재고)'),
+        matchedStockParts.length === 0
+          ? React.createElement('p', { className: 'text-slate-400' }, '일치하는 창고 등록 부품 없음')
+          : matchedStockParts.map(p => React.createElement('p', { key: p.id, className: 'text-slate-700 font-medium truncate' },
+              '• ' + p.option_value + ' [신품:' + (p.new_qty ?? 0) + ' / 탈거:' + (p.used_qty ?? 0) + ']'
+            ))
       )
     ),
     actionFreq.length > 0 && React.createElement('div', { className: 'bg-white p-3 rounded-xl border border-indigo-100 text-xs space-y-1' },
