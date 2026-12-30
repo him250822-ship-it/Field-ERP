@@ -4,6 +4,9 @@ import { exportHistoriesToExcel } from './ExcelHelper';
 import HistoryDetailModal from './HistoryDetailModal';
 import SiteUnitFilter from './SiteUnitFilter';
 import ExcelTab from './ExcelTab';
+import BriefingBox from './BriefingBox';
+
+const QUICK_KEYWORDS = ['IGBT', 'Fan', '차단기', '보드', '통신', '스택'];
 
 export default function HistoriesTab({ mode, histories, sites, options, onUploaded, isAdmin }) {
   const [search, setSearch] = useState('');
@@ -24,7 +27,8 @@ export default function HistoriesTab({ mode, histories, sites, options, onUpload
 
   const filtered = histories.filter(h => {
     const matchText = h.site_name.toLowerCase().includes(q) || (h.category || '').toLowerCase().includes(q) ||
-      (h.action_detail || '').toLowerCase().includes(q) || (h.replaced_parts || '').toLowerCase().includes(q);
+      (h.action_detail || '').toLowerCase().includes(q) || (h.replaced_parts || '').toLowerCase().includes(q) ||
+      (h.unit_name || '').toLowerCase().includes(q);
     if (!matchText) return false;
     if (startDate && (h.event_date || '') < startDate) return false;
     if (endDate && (h.event_date || '') > endDate) return false;
@@ -65,9 +69,17 @@ export default function HistoriesTab({ mode, histories, sites, options, onUpload
       React.createElement('div', { className: 'flex gap-2' },
         React.createElement('input', {
           type: 'text', value: search, onChange: e => { setSearch(e.target.value); setUnitFilter(''); },
-          placeholder: '현장명(안좌도, 창원, 당진), 증상, 자재 검색...', className: 'flex-1 border rounded-lg px-3 py-2 text-sm'
+          placeholder: '현장명, Fault명(IGBT, Fan), 부품(차단기, 보드) 검색...', className: 'flex-1 border rounded-lg px-3 py-2 text-sm'
         }),
         React.createElement('button', { type: 'button', onClick: () => exportHistoriesToExcel(histories, startDate, endDate), className: 'bg-emerald-600 text-white px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap' }, '엑셀 내보내기')
+      ),
+      React.createElement('div', { className: 'flex flex-wrap gap-1.5 items-center pt-0.5' },
+        React.createElement('span', { className: 'text-[11px] font-bold text-slate-500' }, '추천 브리핑:'),
+        QUICK_KEYWORDS.map(kw => React.createElement('button', {
+          key: kw, type: 'button',
+          onClick: () => { setSearch(search === kw ? '' : kw); setUnitFilter(''); },
+          className: 'px-2.5 py-0.5 rounded-full text-xs font-bold border ' + (search === kw ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 text-slate-700 hover:bg-indigo-50')
+        }, kw))
       ),
       matchedUnitSite && React.createElement('div', { className: 'pt-1' },
         React.createElement('p', { className: 'text-[11px] font-bold text-indigo-700 mb-1' }, '📌 [' + matchedUnitSite.site_name + '] 구역/호기 상세 필터'),
@@ -78,9 +90,10 @@ export default function HistoriesTab({ mode, histories, sites, options, onUpload
         React.createElement('input', { type: 'date', value: startDate, onChange: e => setStartDate(e.target.value), className: 'border rounded-lg px-2 py-1.5 flex-1' }),
         React.createElement('span', { className: 'text-slate-400' }, '~'),
         React.createElement('input', { type: 'date', value: endDate, onChange: e => setEndDate(e.target.value), className: 'border rounded-lg px-2 py-1.5 flex-1' }),
-        (startDate || endDate || unitFilter) && React.createElement('button', { type: 'button', onClick: () => { setStartDate(''); setEndDate(''); setUnitFilter(''); }, className: 'text-red-500 font-bold px-1' }, '초기화')
+        (startDate || endDate || unitFilter || search) && React.createElement('button', { type: 'button', onClick: () => { setStartDate(''); setEndDate(''); setUnitFilter(''); setSearch(''); }, className: 'text-red-500 font-bold px-1' }, '초기화')
       )
     ),
+    !matchedUnitSite && React.createElement(BriefingBox, { keyword: search, filteredHistories: filtered, options, onSelectHist: setSelected }),
     monthKeys.map((ym, idx) => {
       const open = isMonthOpen(ym, idx);
       return React.createElement('div', { key: ym, className: 'bg-white rounded-xl border shadow-sm overflow-hidden' },
