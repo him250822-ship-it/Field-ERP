@@ -14,7 +14,7 @@ export default function HistoriesTab({ mode, histories, sites, options, onUpload
   const [selected, setSelected] = useState(null);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [collapsedMonths, setCollapsedMonths] = useState({});
+  const [expandedMonths, setExpandedMonths] = useState({});
 
   if (mode === 'upload') {
     return React.createElement(ExcelTab, { histories, options, onUploaded, isAdmin });
@@ -48,7 +48,8 @@ export default function HistoriesTab({ mode, histories, sites, options, onUpload
   const monthKeys = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
   const partsCount = filtered.filter(h => h.replaced_parts && h.replaced_parts.trim() !== '').length;
   const uniqueSitesCount = new Set(filtered.map(h => h.site_name)).size;
-  const isMonthOpen = (ym, idx) => collapsedMonths[ym] !== undefined ? collapsedMonths[ym] : (idx < 2 || q.length > 0 || unitFilter !== '');
+  const hasFilter = q.length > 0 || unitFilter !== '' || startDate !== '' || endDate !== '';
+  const isMonthOpen = (ym) => expandedMonths[ym] !== undefined ? expandedMonths[ym] : hasFilter;
 
   return React.createElement('div', { className: 'space-y-3' },
     React.createElement('div', { className: 'grid grid-cols-3 gap-2 text-center' },
@@ -90,15 +91,15 @@ export default function HistoriesTab({ mode, histories, sites, options, onUpload
         React.createElement('input', { type: 'date', value: startDate, onChange: e => setStartDate(e.target.value), className: 'border rounded-lg px-2 py-1.5 flex-1' }),
         React.createElement('span', { className: 'text-slate-400' }, '~'),
         React.createElement('input', { type: 'date', value: endDate, onChange: e => setEndDate(e.target.value), className: 'border rounded-lg px-2 py-1.5 flex-1' }),
-        (startDate || endDate || unitFilter || search) && React.createElement('button', { type: 'button', onClick: () => { setStartDate(''); setEndDate(''); setUnitFilter(''); setSearch(''); }, className: 'text-red-500 font-bold px-1' }, '초기화')
+        (startDate || endDate || unitFilter || search) && React.createElement('button', { type: 'button', onClick: () => { setStartDate(''); setEndDate(''); setUnitFilter(''); setSearch(''); setExpandedMonths({}); }, className: 'text-red-500 font-bold px-1' }, '초기화')
       )
     ),
     !matchedUnitSite && React.createElement(BriefingBox, { keyword: search, filteredHistories: filtered, options, onSelectHist: setSelected }),
-    monthKeys.map((ym, idx) => {
-      const open = isMonthOpen(ym, idx);
+    monthKeys.map(ym => {
+      const open = isMonthOpen(ym);
       return React.createElement('div', { key: ym, className: 'bg-white rounded-xl border shadow-sm overflow-hidden' },
         React.createElement('button', {
-          type: 'button', onClick: () => setCollapsedMonths(prev => ({ ...prev, [ym]: !open })),
+          type: 'button', onClick: () => setExpandedMonths(prev => ({ ...prev, [ym]: !open })),
           className: 'w-full flex justify-between items-center px-4 py-3 bg-slate-50 hover:bg-slate-100 border-b text-left'
         },
           React.createElement('span', { className: 'font-bold text-sm text-slate-800' }, (open ? '▼ ' : '▶ ') + ym + '월 이력'),
