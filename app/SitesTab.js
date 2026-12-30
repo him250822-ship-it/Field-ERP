@@ -23,6 +23,7 @@ export default function SitesTab({ sites, histories, options, onRefresh, isAdmin
 
   async function renameSite(e, oldName) {
     if (e) e.stopPropagation();
+    if (!isAdmin) return alert('현장명 변경은 관리자 모드에서만 가능합니다.');
     const nextName = prompt('변경할 새 현장명을 입력하세요:', oldName);
     if (!nextName || !nextName.trim() || nextName.trim() === oldName) return;
     const trimmed = nextName.trim();
@@ -82,7 +83,7 @@ export default function SitesTab({ sites, histories, options, onRefresh, isAdmin
               React.createElement('span', { className: 'font-bold text-sm truncate' }, s.site_name),
               React.createElement('div', { className: 'flex items-center gap-1 shrink-0' },
                 React.createElement('span', { className: 'text-xs px-2 py-0.5 rounded bg-slate-100 font-semibold' }, s.service_type),
-                React.createElement('button', { type: 'button', onClick: e => renameSite(e, s.site_name), className: 'text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold' }, '이름변경'),
+                isAdmin && React.createElement('button', { type: 'button', onClick: e => renameSite(e, s.site_name), className: 'text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold' }, '이름변경'),
                 isAdmin && React.createElement('button', { type: 'button', onClick: e => deleteSite(e, s.site_name), className: 'text-xs px-2 py-0.5 rounded bg-red-50 text-red-600 font-bold' }, '삭제')
               )
             ),
