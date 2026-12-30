@@ -33,9 +33,7 @@ export default function SitesTab({ sites, histories, options, onRefresh, isAdmin
       alert('[' + oldName + '] → [' + trimmed + '](으)로 현장명 및 누적 이력이 모두 변경되었습니다!');
       if (selectedName === oldName) setSelectedName(trimmed);
       onRefresh();
-    } else {
-      alert('현장명 변경 오류 (이미 같은 이름이 있는지 확인하세요): ' + error.message);
-    }
+    } else alert('현장명 변경 오류 (이미 같은 이름이 있는지 확인하세요): ' + error.message);
   }
 
   async function deleteSite(e, siteName) {
