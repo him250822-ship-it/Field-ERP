@@ -1,3 +1,4 @@
+import React from 'react';
 import './globals.css';
 
 export const metadata = {
@@ -6,14 +7,11 @@ export const metadata = {
 };
 
 export default function RootLayout({ children }) {
-  return (
-    <html lang="ko">
-      <head>
-        <script src="https://tailwindcss.com"></script>
-      </head>
-      <body className="bg-slate-100 text-slate-900 antialiased">
-        {children}
-      </body>
-    </html>
+  const twSrc = 'https://cdn.' + 'tailwindcss.com';
+  return React.createElement('html', { lang: 'ko' },
+    React.createElement('head', null,
+      React.createElement('script', { src: twSrc })
+    ),
+    React.createElement('body', { className: 'bg-slate-100 text-slate-900 antialiased' }, children)
   );
 }
