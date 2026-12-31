@@ -17,11 +17,25 @@ const SYNONYMS = {
   '퓨즈': ['fuse', '퓨즈']
 };
 
+const CO_PART_CANDIDATES = [
+  { label: 'DC Fuse', keys: ['dc fuse', 'dc퓨즈', 'dc 퓨즈'] },
+  { label: 'AC Fuse', keys: ['ac fuse', 'ac퓨즈', 'ac 퓨즈'] },
+  { label: '퓨즈(Fuse)', keys: ['fuse', '퓨즈'] },
+  { label: 'IGBT/스택', keys: ['igbt', 'stack', '스택'] },
+  { label: '게이트 보드', keys: ['gate', '게이트'] },
+  { label: '제어/통신 보드', keys: ['board', 'b/d', '보드', 'pcb', 'ifg'] },
+  { label: '쿨링팬(Fan)', keys: ['fan', '팬'] },
+  { label: '차단기(MCCB/ACB)', keys: ['mccb', 'acb', 'elcb', '차단기'] },
+  { label: '마그네트/컨택터', keys: ['mc', 'contactor', '마그네트', '컨택터'] },
+  { label: 'SMPS/파워', keys: ['smps', 'power', '파워'] },
+  { label: '전류/온도 센서', keys: ['ct', 'sensor', '센서'] },
+  { label: '통신/배선 케이블', keys: ['cable', '케이블', 'rs485', '하네스'] }
+];
+
 export default function BriefingBox({ keyword, filteredHistories, options, onSelectHist }) {
   const [page, setPage] = useState(1);
   const q = (keyword || '').trim();
 
-  // 검색어가 바뀌면 항상 1페이지로 자동 초기화
   useEffect(() => { setPage(1); }, [q]);
 
   if (!q || !filteredHistories || filteredHistories.length === 0) return null;
@@ -72,14 +86,23 @@ export default function BriefingBox({ keyword, filteredHistories, options, onSel
     const pName = (p.option_value || '').toLowerCase();
     return searchTerms.some(term => pName.includes(term));
   }).sort((a, b) => ((b.new_qty || 0) + (b.used_qty || 0)) - ((a.new_qty || 0) + (a.used_qty || 0)))
-    .slice(0, 4);
+    .slice(0, 3);
+
+  // 과거 이력 본문 + 자재란에서 함께 언급된 연관 자재 추출
+  const extraParts = CO_PART_CANDIDATES.map(cand => {
+    if (cand.keys.some(k => lowerQ.includes(k) || k.includes(lowerQ))) return { label: cand.label, cnt: 0 };
+    const cnt = filteredHistories.filter(h => {
+      const fullTxt = ((h.replaced_parts || '') + ' ' + (h.action_detail || '')).toLowerCase();
+      return cand.keys.some(k => fullTxt.includes(k));
+    }).length;
+    return { label: cand.label, cnt };
+  }).filter(x => x.cnt > 0).sort((a, b) => b.cnt - a.cnt).slice(0, 4);
 
   const actionFreq = ACTION_PATTERNS.map(pat => {
     const cnt = filteredHistories.filter(h => (h.action_detail || '').includes(pat)).length;
     return { pat, cnt };
   }).filter(x => x.cnt > 0).sort((a, b) => b.cnt - a.cnt).slice(0, 4);
 
-  // 4개씩 페이지네이션 계산
   const pageSize = 4;
   const totalPages = Math.ceil(filteredHistories.length / pageSize);
   const currentCases = filteredHistories.slice((page - 1) * pageSize, page * pageSize);
@@ -102,13 +125,16 @@ export default function BriefingBox({ keyword, filteredHistories, options, onSel
               '• ' + name + ' (' + stat.count + '회 / 총 ' + stat.qty + '개)'
             ))
       ),
-      React.createElement('div', { className: 'bg-white p-3 rounded-xl border border-indigo-100 space-y-1' },
+      React.createElement('div', { className: 'bg-white p-3 rounded-xl border border-indigo-100 space-y-1.5' },
         React.createElement('p', { className: 'font-bold text-emerald-800' }, '📦 현재 창고 보유 연관 자재 (실시간 재고)'),
         matchedStockParts.length === 0
           ? React.createElement('p', { className: 'text-slate-400' }, '일치하는 창고 등록 부품 없음')
           : matchedStockParts.map(p => React.createElement('p', { key: p.id, className: 'text-slate-700 font-medium truncate' },
               '• ' + p.option_value + ' [신품:' + (p.new_qty ?? 0) + ' / 탈거:' + (p.used_qty ?? 0) + ']'
-            ))
+            )),
+        extraParts.length > 0 && React.createElement('p', { className: 'text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-1 rounded-lg mt-1' },
+          '★ 이력 기반 추가 지참 추천: ' + extraParts.map(e => e.label + '(' + e.cnt + '회)').join(', ')
+        )
       )
     ),
     actionFreq.length > 0 && React.createElement('div', { className: 'bg-white p-3 rounded-xl border border-indigo-100 text-xs space-y-1' },
