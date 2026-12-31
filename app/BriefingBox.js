@@ -1,5 +1,5 @@
 'use client';
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 
 const ACTION_PATTERNS = [
   '교체', '재체결', '리셋', '청소', '절연저항', '전원 재투입', '시운전', '파라미터', '점검', '수리', '납땜', '펌웨어', '배선'
@@ -18,7 +18,12 @@ const SYNONYMS = {
 };
 
 export default function BriefingBox({ keyword, filteredHistories, options, onSelectHist }) {
+  const [page, setPage] = useState(1);
   const q = (keyword || '').trim();
+
+  // 검색어가 바뀌면 항상 1페이지로 자동 초기화
+  useEffect(() => { setPage(1); }, [q]);
+
   if (!q || !filteredHistories || filteredHistories.length === 0) return null;
 
   const siteCounts = {};
@@ -28,7 +33,6 @@ export default function BriefingBox({ keyword, filteredHistories, options, onSel
   });
   const topSites = Object.entries(siteCounts).sort((a, b) => b[1] - a[1]).slice(0, 3);
 
-  // 1. 과거 이력 최다 교체 기록 (자유 텍스트 포함)
   const partUsage = {};
   const regRegex = /^(.+?)\s*\[(신품|탈거품)\]\s*(\d+)\s*개$/;
 
@@ -60,7 +64,6 @@ export default function BriefingBox({ keyword, filteredHistories, options, onSel
     .sort((a, b) => (b[1].count - a[1].count) || (b[1].qty - a[1].qty))
     .slice(0, 3);
 
-  // 2. 현재 창고 보유 연관 자재 매칭 (한/영 동의어 자동 확장)
   const partItems = (options || []).filter(o => o.option_type === 'part');
   const lowerQ = q.toLowerCase();
   const searchTerms = SYNONYMS[lowerQ] || [lowerQ];
@@ -76,7 +79,10 @@ export default function BriefingBox({ keyword, filteredHistories, options, onSel
     return { pat, cnt };
   }).filter(x => x.cnt > 0).sort((a, b) => b.cnt - a.cnt).slice(0, 4);
 
-  const recentTwo = filteredHistories.slice(0, 2);
+  // 4개씩 페이지네이션 계산
+  const pageSize = 4;
+  const totalPages = Math.ceil(filteredHistories.length / pageSize);
+  const currentCases = filteredHistories.slice((page - 1) * pageSize, page * pageSize);
 
   return React.createElement('div', { className: 'bg-gradient-to-br from-indigo-50 via-blue-50 to-white p-4 rounded-2xl border border-indigo-200 shadow-sm space-y-3' },
     React.createElement('div', { className: 'flex justify-between items-center border-b border-indigo-100 pb-2' },
@@ -111,15 +117,27 @@ export default function BriefingBox({ keyword, filteredHistories, options, onSel
         actionFreq.map(a => React.createElement('span', { key: a.pat, className: 'bg-blue-50 text-blue-800 border border-blue-200 px-2 py-0.5 rounded-md font-bold' }, a.pat + ' (' + a.cnt + '회)'))
       )
     ),
-    React.createElement('div', { className: 'bg-white p-3 rounded-xl border border-indigo-100 text-xs space-y-1.5' },
-      React.createElement('p', { className: 'font-bold text-slate-700' }, '🕒 최근 해결 사례 (클릭 시 상세보기)'),
-      recentTwo.map((h, i) => React.createElement('div', {
-        key: h.id || i, onClick: () => onSelectHist(h),
-        className: 'p-2 rounded-lg bg-slate-50 hover:bg-indigo-50 cursor-pointer border border-slate-200 truncate'
-      },
-        React.createElement('span', { className: 'font-bold text-blue-700 mr-1.5' }, '[' + h.event_date + ' ' + h.site_name + ']'),
-        React.createElement('span', { className: 'text-slate-700' }, (h.action_detail || '').replace(/\r?\n/g, ' '))
-      ))
+    React.createElement('div', { className: 'bg-white p-3 rounded-xl border border-indigo-100 text-xs space-y-2' },
+      React.createElement('div', { className: 'flex justify-between items-center' },
+        React.createElement('p', { className: 'font-bold text-slate-700' }, '🕒 조치 사례 목록 (' + page + ' / ' + totalPages + ' 페이지 · 클릭 시 상세보기)'),
+        React.createElement('span', { className: 'text-[11px] text-slate-400' }, '최신순 4건씩 표시')
+      ),
+      React.createElement('div', { className: 'space-y-1.5' },
+        currentCases.map((h, i) => React.createElement('div', {
+          key: h.id || i, onClick: () => onSelectHist(h),
+          className: 'p-2 rounded-lg bg-slate-50 hover:bg-indigo-50 cursor-pointer border border-slate-200 truncate'
+        },
+          React.createElement('span', { className: 'font-bold text-blue-700 mr-1.5' }, '[' + h.event_date + ' ' + h.site_name + ']'),
+          React.createElement('span', { className: 'text-slate-700' }, (h.action_detail || '').replace(/\r?\n/g, ' '))
+        ))
+      ),
+      totalPages > 1 && React.createElement('div', { className: 'flex flex-wrap justify-center gap-1 pt-1' },
+        Array.from({ length: totalPages }, (_, idx) => idx + 1).map(num => React.createElement('button', {
+          key: num, type: 'button', onClick: () => setPage(num),
+          className: 'w-7 h-7 rounded-lg text-xs font-extrabold border transition-colors ' +
+            (page === num ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-white text-slate-700 hover:bg-indigo-50')
+        }, num))
+      )
     )
   );
 }
