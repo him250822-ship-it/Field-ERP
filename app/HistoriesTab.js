@@ -48,8 +48,7 @@ export default function HistoriesTab({ mode, histories, sites, options, onUpload
   const monthKeys = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
   const partsCount = filtered.filter(h => h.replaced_parts && h.replaced_parts.trim() !== '').length;
   const uniqueSitesCount = new Set(filtered.map(h => h.site_name)).size;
-  const hasFilter = q.length > 0 || unitFilter !== '' || startDate !== '' || endDate !== '';
-  const isMonthOpen = (ym) => expandedMonths[ym] !== undefined ? expandedMonths[ym] : hasFilter;
+  const isMonthOpen = (ym) => !!expandedMonths[ym];
 
   return React.createElement('div', { className: 'space-y-3' },
     React.createElement('div', { className: 'grid grid-cols-3 gap-2 text-center' },
